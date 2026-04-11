@@ -32,13 +32,15 @@ class InformedTrader(BaseActor):
         conviction: float = 0.4,
         value_drift: float = 0.05,
         max_order_size: int = 8,
+        max_inventory: int = 200,   # hard cap — won't accumulate beyond this
         activity_rate: float = 0.5,
     ):
         super().__init__(actor_id, orderbook, initial_cash)
-        self.fair_value = fair_value
-        self.conviction = conviction
-        self.value_drift = value_drift
+        self.fair_value    = fair_value
+        self.conviction    = conviction
+        self.value_drift   = value_drift
         self.max_order_size = max_order_size
+        self.max_inventory = max_inventory
         self.activity_rate = activity_rate
 
     def act(self):
@@ -57,12 +59,13 @@ class InformedTrader(BaseActor):
             return
 
         # size the order proportionally to how big the gap is
-        # bigger gap = more confident = bigger order
-        scale = min(abs(gap) / mid * 20, 1.0)   # cap at 1.0
+        scale = min(abs(gap) / mid * 20, 1.0)
         quantity = max(1, int(self.max_order_size * scale * self.conviction))
 
-        if gap > 0 and self.cash > 0:
+        if gap > 0 and self.cash > 0 and self.inventory < self.max_inventory:
             # underpriced → quietly buy with limit orders just above mid
+            # never exceed max_inventory
+            quantity = min(quantity, self.max_inventory - self.inventory)
             limit_price = round(mid + abs(gap) * 0.3, 2)
             self._buy_limit(quantity, limit_price)
 

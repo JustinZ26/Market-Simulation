@@ -1,3 +1,4 @@
+# from actors.base_actor import BaseActor
 from actors.base_actor import BaseActor
 from core.orderbook import OrderBook
 
@@ -25,6 +26,7 @@ class MarketMaker(BaseActor):
         max_inventory: int = 50,    # skew kicks in beyond this
     ):
         super().__init__(actor_id, orderbook, initial_cash)
+        self._allow_short = True    # market makers can post asks without holding inventory
         self.spread = spread
         self.order_size = order_size
         self.max_inventory = max_inventory

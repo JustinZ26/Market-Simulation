@@ -115,6 +115,7 @@ class OrderBook:
         self.ohlc = OHLCTracker(candle_size=candle_size)
         self.current_tick: int = 0
         self._last_price: float = initial_price
+        self._seq: int = 0          # unique sequence counter — breaks heap ties
 
     # ------------------------------------------------------------------
     # Public helpers
@@ -266,7 +267,8 @@ class OrderBook:
                     heapq.heappop(self._asks)
             if remaining > 0:
                 order.quantity = remaining
-                heapq.heappush(self._bids, (-order.price, order.timestamp, order))
+                heapq.heappush(self._bids, (-order.price, self._seq, order))
+                self._seq += 1
 
         else:  # ASK
             # try to match against bids that are >= our limit price
@@ -285,7 +287,8 @@ class OrderBook:
                     heapq.heappop(self._bids)
             if remaining > 0:
                 order.quantity = remaining
-                heapq.heappush(self._asks, (order.price, order.timestamp, order))
+                heapq.heappush(self._asks, (order.price, self._seq, order))
+                self._seq += 1
 
         return trades
 
