@@ -124,12 +124,9 @@ export class Controls {
   }
 }
 
-export function showConnection(state) {
-  const texts = { connecting: 'Connecting', online: 'Live', offline: 'Disconnected' };
-  $('connection').dataset.state = state;
-  if ($('connection-text').textContent !== texts[state]) $('connection-text').textContent = texts[state];
-  document.body.dataset.connection = state;
+/** Buttons that need the server only work while the page is connected to it. */
+export function enableControls(connected) {
   for (const control of document.querySelectorAll('[data-needs-server], #speeds button, #modes button')) {
-    control.disabled = state !== 'online';
+    control.disabled = !connected;
   }
 }

@@ -2,7 +2,7 @@
 
 import { MarketChart } from './chart.js';
 import { connect } from './connection.js';
-import { Controls, showConnection } from './controls.js';
+import { Controls, enableControls } from './controls.js';
 import { clearPanels, drawPanels } from './panels.js';
 import { PANEL_REFRESH_MS } from './settings.js';
 import { MarketStore } from './store.js';
@@ -77,7 +77,7 @@ function onMessage(message) {
 }
 
 function onStatus(state) {
-  showConnection(state);
+  enableControls(state === 'online');
   if (state === 'offline') {
     showCover('Lost the connection to the market', 'Trying again by itself. Check that the server is still running.');
   }

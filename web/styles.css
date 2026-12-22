@@ -91,10 +91,6 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 .play { width: 84px; }
 .play svg { width: 13px; height: 13px; fill: currentColor; }
 .play[data-running="true"] .icon-play, .play:not([data-running="true"]) .icon-pause { display: none; }
-.connection { display: flex; align-items: center; gap: 7px; margin-left: auto; color: var(--muted); }
-.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--whale); }
-.connection[data-state="online"] .dot { background: var(--buy-text); }
-.connection[data-state="offline"] .dot { background: var(--sell); }
 
 /* Page layout */
 .layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
