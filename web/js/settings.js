@@ -1,0 +1,56 @@
+// Every number you may want to tune for the page lives here.
+// Market settings come from the server (simulation/config.py), not from this file.
+
+export const TIMEFRAMES = [
+  { seconds: 5, label: '5s' },
+  { seconds: 15, label: '15s' },
+  { seconds: 60, label: '1m' },
+  { seconds: 300, label: '5m' },
+];
+
+// The order book is saved every 5 seconds. On the larger timeframes many saves share a few
+// pixels, so we average them into wider columns. Keys and values are seconds.
+export const BOOK_COLUMN_SECONDS = { 5: 5, 15: 5, 60: 15, 300: 60 };
+
+// Memory limits, so the page can stay open for hours.
+export const LIMITS = {
+  candles: 12000, // base candles and order book saves
+  trimBy: 1000, // drop this many at once, because trimming redraws the whole chart
+  trades: 60,
+  events: 120,
+};
+
+export const RECONNECT = { firstDelayMs: 500, maxDelayMs: 5000 };
+
+export const PANEL_REFRESH_MS = 200; // numbers that change 10 times a second are hard to read
+
+export const HEAT = {
+  typicalPercentile: 0.9, // the size that counts as "a big normal level"
+  wallMultiple: 3, // a wall is at least this many times bigger than that
+  quietAlpha: 0.05, // smallest level
+  busyAlpha: 0.5, // just below a wall
+  wallAlpha: 0.75, // smallest wall
+};
+
+export const DEPTH = {
+  maxWidth: 190, // pixels
+  maxShare: 0.22, // of the chart width
+  chartGap: 14, // space between the last candle and the longest bar
+};
+
+export const COLORS = {
+  background: '#131722',
+  grid: '#ffffff0b', // see-through, because the grid is drawn over the order lines and must not cut them
+  text: '#9aa3b8',
+  textStrong: '#e4e8f1',
+  border: '#2a3142',
+  crosshair: '#6b7690',
+  buy: '#2a9d8a',
+  sell: '#e5484d',
+  buyText: '#4cc9b4',
+  sellText: '#ff8286',
+  whale: '#d99a2b',
+  news: '#6f9cf5',
+  breakout: '#b9c0d0',
+  you: '#e4e8f1',
+};

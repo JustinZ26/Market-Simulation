@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Market Simulator</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1 class="brand"><img src="icon.svg" alt="" width="22" height="22">Market Simulator</h1>
+
+    <div class="price" title="The price of the last trade, and how far it moved since the first candle on this page">
+      <span class="price-now" id="price">-</span>
+      <span class="price-change" id="price-change"></span>
+    </div>
+
+    <div class="playback" role="group" aria-label="Playback">
+      <button type="button" class="button play" id="play" data-needs-server title="Shortcut: space bar">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path class="icon-play" d="M4 2.5v11l9-5.5z"/><path class="icon-pause" d="M4 2.5h3v11H4zM9 2.5h3v11H9z"/></svg>
+        <span id="play-label">Play</span>
+      </button>
+      <div class="segmented" id="speeds" role="group" aria-label="Speed"></div>
+    </div>
+
+    <div class="segmented" id="modes" role="group" aria-label="Market mood"></div>
+    <button type="button" class="button" id="reset" data-needs-server title="Throw this market away and start a new one">Reset</button>
+
+    <div class="connection" id="connection" role="status" data-state="connecting"><span class="dot"></span><span id="connection-text">Connecting</span></div>
+  </header>
+
+  <main class="layout">
+    <section class="chart-area" aria-label="Price chart">
+      <div class="chart-toolbar">
+        <div class="segmented" id="timeframes" role="group" aria-label="Candle length"></div>
+        <span class="divider"></span>
+        <button type="button" class="toggle" data-layer="heat" aria-pressed="true" title="Lines behind the candles that show where orders were waiting. Brighter means more shares.">Order lines</button>
+        <button type="button" class="toggle" data-layer="depth" aria-pressed="true" title="Bars at the right edge that show how many shares are waiting right now. Longer means more. Short bars are stretched a little so you can still see them next to a wall.">Depth bars</button>
+        <button type="button" class="toggle" data-layer="events" aria-pressed="true" title="Badges at the bottom of the chart. W is a whale move, N is news, B is a broken wall. Point at one to read it.">Events</button>
+        <div class="legend" aria-label="What the colors mean">
+          <span class="key key-sell">Sellers waiting (above)</span>
+          <span class="key key-buy">Buyers waiting (below)</span>
+        </div>
+      </div>
+      <div class="chart-frame">
+        <div class="chart" id="chart" tabindex="0" role="application" aria-label="Candle chart with the order book. Use the arrow keys to move, plus and minus to zoom, and End for the latest candle."></div>
+        <div class="readout" id="readout">
+          <span data-value="time"></span>
+          <span><i title="Open: the first price in this candle">O</i> <b data-value="open"></b></span>
+          <span><i title="High: the highest price in this candle">H</i> <b data-value="high"></b></span>
+          <span><i title="Low: the lowest price in this candle">L</i> <b data-value="low"></b></span>
+          <span><i title="Close: the last price in this candle">C</i> <b data-value="close"></b></span>
+          <b data-value="change"></b>
+          <span><i title="Volume: how many shares were traded">Vol</i> <b data-value="volume"></b></span>
+        </div>
+        <div class="chart-tooltip" id="chart-tooltip" hidden></div>
+        <button type="button" class="button latest" id="latest" hidden>Go to latest</button>
+        <div class="chart-cover" id="chart-cover">
+          <strong id="cover-title">Connecting to the market</strong>
+          <span id="cover-text">The chart appears as soon as the server answers.</span>
+        </div>
+      </div>
+    </section>
+
+    <aside class="side" aria-label="Actions and activity">
+      <section class="panel panel-actions">
+        <div class="tabs" role="tablist" aria-label="Actions">
+          <button type="button" role="tab" id="tab-trade" aria-controls="view-trade" aria-selected="true">Trade</button>
+          <button type="button" role="tab" id="tab-whale" aria-controls="view-whale" aria-selected="false" tabindex="-1">Move the market</button>
+        </div>
+
+        <div class="view" role="tabpanel" id="view-trade" aria-labelledby="tab-trade">
+          <form id="order-form" class="form" novalidate>
+            <div class="sides" role="radiogroup" aria-label="Buy or sell">
+              <label class="side-buy"><input type="radio" name="side" value="buy" checked><span>Buy</span></label>
+              <label class="side-sell"><input type="radio" name="side" value="sell"><span>Sell</span></label>
+            </div>
+            <div class="field-row">
+              <label class="field"><span title="Market: trade right now at the best price available. Limit: wait in the order book until someone accepts your price.">Order type</span>
+                <select name="orderType"><option value="market">Market</option><option value="limit">Limit</option></select></label>
+              <label class="field"><span>Shares</span><input name="quantity" type="number" min="1" step="1" value="10" inputmode="numeric"></label>
+            </div>
+            <div class="presets" id="order-presets" role="group" aria-label="Shares"></div>
+            <label class="field" id="order-price-field" hidden><span>Your price</span><input name="price" type="number" min="0.01" step="0.01" inputmode="decimal"></label>
+            <p class="hint" id="order-hint"></p>
+            <button type="submit" class="button submit" id="order-submit" data-needs-server>Buy 10 shares</button>
+          </form>
+
+          <dl class="account">
+            <div class="account-main"><dt title="Your cash plus what your shares are worth now">Account value</dt><dd id="equity">-</dd></div>
+            <div class="account-main"><dt title="How much you are up or down since the start">Total result</dt><dd id="total-pnl">-</dd></div>
+            <div><dt>Cash</dt><dd id="cash">-</dd></div>
+            <div><dt title="How many shares you hold. A minus means you sold shares you borrowed, called a short. You earn when the price falls.">Position</dt><dd id="position">-</dd></div>
+            <div><dt title="The average price you paid (or got) for the shares you hold">Average price</dt><dd id="avg-price">-</dd></div>
+            <div><dt title="Profit or loss on the shares you still hold. It changes until you close.">Open result</dt><dd id="unrealized">-</dd></div>
+            <div><dt title="Profit or loss from trades you already finished">Closed result</dt><dd id="realized">-</dd></div>
+            <div><dt></dt><dd><button type="button" class="link" id="close-position" data-needs-server hidden>Close position</button></dd></div>
+          </dl>
+
+          <h2>Your open orders</h2>
+          <ul class="orders" id="orders"></ul>
+          <p class="empty" id="orders-empty">None. Limit orders wait here.</p>
+        </div>
+
+        <div class="view" role="tabpanel" id="view-whale" aria-labelledby="tab-whale" hidden>
+          <form id="whale-form" class="form" novalidate>
+            <label class="field"><span title="A whale is a trader big enough to move the price alone">Whale move</span><select name="kind"></select></label>
+            <p class="explain" id="whale-explain"></p>
+            <div class="sides" role="radiogroup" aria-label="Buy or sell">
+              <label class="side-buy"><input type="radio" name="side" value="buy"><span>Buy</span></label>
+              <label class="side-sell"><input type="radio" name="side" value="sell" checked><span>Sell</span></label>
+            </div>
+            <div class="field-row">
+              <label class="field"><span>Shares</span><input name="size" type="number" min="1" step="1" inputmode="numeric"></label>
+              <label class="field" id="whale-price-field"><span>Price</span><input name="price" type="number" min="0.01" step="0.01" inputmode="decimal"></label>
+            </div>
+            <div class="presets" id="whale-presets" role="group" aria-label="Shares"></div>
+            <button type="submit" class="button submit submit-whale" id="whale-submit" data-needs-server>Place wall</button>
+          </form>
+
+          <h2>News</h2>
+          <p class="explain">News changes what informed traders think the share is worth. They trade first and the price follows.</p>
+          <div class="field-row">
+            <button type="button" class="button" data-news="good" data-needs-server><span aria-hidden="true">▲</span> Good news</button>
+            <button type="button" class="button" data-news="bad" data-needs-server><span aria-hidden="true">▼</span> Bad news</button>
+          </div>
+
+          <label class="switch">
+            <input type="checkbox" role="switch" id="wall-reaction" data-needs-server>
+            <span class="switch-track"></span>
+            <span><strong>Traders react to walls</strong><small>On: traders see a wall and change their orders because of it. Off: they ignore walls. Try both and compare.</small></span>
+          </label>
+        </div>
+      </section>
+
+      <section class="panel panel-activity">
+        <div class="tabs" role="tablist" aria-label="Activity">
+          <button type="button" role="tab" id="tab-groups" aria-controls="view-groups" aria-selected="true">Traders</button>
+          <button type="button" role="tab" id="tab-trades" aria-controls="view-trades" aria-selected="false" tabindex="-1">Trades</button>
+          <button type="button" role="tab" id="tab-events" aria-controls="view-events" aria-selected="false" tabindex="-1">Events</button>
+        </div>
+        <div class="view" role="tabpanel" id="view-groups" aria-labelledby="tab-groups">
+          <table class="groups">
+            <thead><tr>
+              <th scope="col">Group</th>
+              <th scope="col" title="Shares sold (left) and bought (right) in about the last 10 market seconds">Sold / bought, last 10s</th>
+              <th scope="col" class="number" title="Shares they hold together. A minus means they sold borrowed shares and earn when the price falls.">Holds</th>
+              <th scope="col" class="number" title="Profit and loss: how much they are up or down in total">P&amp;L</th>
+            </tr></thead>
+            <tbody id="groups"></tbody>
+          </table>
+        </div>
+        <div class="view" role="tabpanel" id="view-trades" aria-labelledby="tab-trades" tabindex="0" hidden>
+          <table class="trades">
+            <thead><tr><th scope="col">Time</th><th scope="col" title="Who started the trade, and whose waiting order they took">Who</th><th scope="col" class="number">Shares</th><th scope="col" class="number">Price</th></tr></thead>
+            <tbody id="trades"></tbody>
+          </table>
+          <p class="empty" id="trades-empty">No trades yet. Press Play to start the market.</p>
+        </div>
+        <div class="view" role="tabpanel" id="view-events" aria-labelledby="tab-events" tabindex="0" hidden>
+          <ul class="events" id="events"></ul>
+          <p class="empty" id="events-empty">Nothing yet. Whale moves and news appear here.</p>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <form method="dialog">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-text"></p>
+      <div class="dialog-buttons">
+        <button class="button" value="cancel">Keep this market</button>
+        <button class="button submit" value="ok" id="confirm-ok"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+  <noscript>This page needs JavaScript to show the market.</noscript>
+</body>
+</html>

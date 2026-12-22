@@ -1,0 +1,86 @@
+// Starts the page and passes messages between the server, the store and the views.
+
+import { MarketChart } from './chart.js';
+import { connect } from './connection.js';
+import { Controls, showConnection } from './controls.js';
+import { clearPanels, drawPanels } from './panels.js';
+import { PANEL_REFRESH_MS } from './settings.js';
+import { MarketStore } from './store.js';
+import { setUpTabs } from './tabs.js';
+import { showToast } from './toasts.js';
+import { TradingPanel } from './trading.js';
+import { WhalePanel } from './whale.js';
+
+const $ = (id) => document.getElementById(id);
+
+const store = new MarketStore();
+const chart = new MarketChart({
+  container: $('chart'), readout: $('readout'), tooltip: $('chart-tooltip'), latestButton: $('latest'),
+});
+
+const send = (message) => {
+  const sent = connection.send(message);
+  if (!sent) showToast('Not connected to the market. Try again when it is back.', 'error');
+  return sent;
+};
+const trading = new TradingPanel(send);
+const whale = new WhalePanel(send);
+const controls = new Controls({
+  send,
+  onTimeframe: (seconds) => chart.setTimeframe(seconds),
+  onLayer: (name, visible) => chart.setLayer(name, visible),
+  // The server first plays some history, which can take a few seconds.
+  onReset: () => showCover('Starting a new market', 'The traders are placing their first orders.'),
+});
+
+// The chart follows every frame, but the panels refresh a bit slower so the numbers stay readable.
+let lastRefresh = 0;
+let refreshTimer = null;
+function refreshPanels() {
+  clearTimeout(refreshTimer);
+  refreshTimer = null;
+  lastRefresh = performance.now();
+  if (!store.ready) return;
+  drawPanels(store);
+  trading.update(store);
+  whale.update(store);
+}
+function schedulePanels() {
+  if (refreshTimer) return;
+  refreshTimer = setTimeout(refreshPanels, Math.max(0, PANEL_REFRESH_MS - (performance.now() - lastRefresh)));
+}
+setUpTabs(refreshPanels);
+
+function showCover(title, text) {
+  $('chart-cover').hidden = !title;
+  $('cover-title').textContent = title ?? '';
+  $('cover-text').textContent = text ?? '';
+}
+
+function onMessage(message) {
+  if (message.type === 'snapshot') {
+    store.load(message);
+    clearPanels();
+    chart.reload(store);
+    controls.load(store);
+    whale.load(store);
+    refreshPanels();
+    showCover(null);
+  } else if (message.type === 'frame' && store.ready) {
+    chart.update(store, store.apply(message));
+    controls.update(store);
+    schedulePanels();
+  } else if (message.type === 'error') {
+    showToast(message.message, 'error');
+    showCover(null); // a failed reset keeps the old market, so show it again
+  }
+}
+
+function onStatus(state) {
+  showConnection(state);
+  if (state === 'offline') {
+    showCover('Lost the connection to the market', 'Trying again by itself. Check that the server is still running.');
+  }
+}
+
+const connection = connect({ onMessage, onStatus });
