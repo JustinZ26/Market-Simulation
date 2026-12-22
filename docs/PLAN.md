@@ -25,6 +25,7 @@ Steps 2 to 7 were built together, and are reviewed at the end.
 | 5. Whales and crowds | Whale behaviours, whale buttons, FOMO traders, side panel | You can see who moved the price | Built, in review |
 | 6. Realism report | Comparison with real price data | We have numbers to show | Built, in review |
 | 7. Trading game | Buy/sell, balance, profit and loss | You can trade against the bots | Built, in review |
+| 8. Feedback and order book | Buttons that show what happened, order book list, your trades on the chart | Every click gets an answer and you can read the book | Built, in review |
 
 ## Known limits
 
@@ -38,6 +39,9 @@ Steps 2 to 7 were built together, and are reviewed at the end.
 - A short GIF of the live chart in the README
 - Volume profile: trades that already happened at each price
 - Host it online
+- More life: big trades and fast moves stand out, optional sound
+- Whale report: what your last whale move did to the market
+- Challenges, only if this becomes more of a game
 
 ## Decisions so far
 
@@ -46,6 +50,8 @@ Steps 2 to 7 were built together, and are reviewed at the end.
 - At 1x speed a candle takes about 5 seconds, with 1x/5x/20x speed buttons and TradingView-style timeframes.
 - The main screen has the chart, the order book bars, and a side panel with recent trades and what each trader group is doing.
 - Bars at the side show orders that are still waiting: longer means more. A volume profile (trades that already happened) may come later as an option.
+- It is a simulation first, not a game.
+- After a click works, that button waits a moment, so a double click cannot act twice. News waits longest, because every news event adds up.
 
 **Market**
 - Calm and wild markets are two groups of settings that you can switch between.

@@ -6,9 +6,9 @@ A live market you can watch, move and trade in. About 60 simulated traders buy a
 
 ## What you can do
 
-- **See the order book.** Bars at the right edge show orders that are waiting: longer means more. Lines behind the candles show where orders were waiting in the past, so you can see walls appear, hold the price, break or vanish.
+- **See the order book.** Bars at the right edge show orders that are waiting: longer means more. Lines behind the candles show where orders were waiting in the past, so you can see walls appear, hold the price, break or vanish. The order book list shows the exact numbers: sellers on top, buyers below. In a tall window it has its own panel, otherwise it is a tab.
 - **Move the market.** Play the whale: place a wall, a fake wall, an iceberg, a split order or a huge market order. Or release good or bad news.
-- **Trade.** Start with $10,000 of pretend money. Buy, sell or go short with market and limit orders that go through the same order book.
+- **Trade.** Start with $10,000 of pretend money. Buy, sell or go short with market and limit orders that go through the same order book. Triangles on the chart show where you traded.
 - **Control time.** Pause, run at 1x, 5x or 20x, and switch between 5s, 15s, 1m and 5m candles.
 - **Pick a mood.** Calm or wild.
 

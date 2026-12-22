@@ -93,13 +93,15 @@ Endpoint: `ws://127.0.0.1:8000/ws`. The page is served from `/`.
 
 - `time` is Unix seconds: a fixed start time plus the candle's start in simulated seconds. It always increases by `candleSeconds`.
 - `book` and `bookHistory` are grouped into price steps of `config.bucket` (bids rounded down, asks rounded up), only levels near the price, best first. `bookHistory` is the book when that candle closed.
-- `closed`, `trades` and `events` hold only what is new since the last frame. `trades` is limited to the newest 50 per frame, and the frame inside a snapshot carries recent trades and events to fill the panels.
+- `closed`, `trades` and `events` hold only what is new since the last frame. `trades` is limited to the newest 50 per frame, and the frame inside a snapshot carries recent trades and events to fill the panels, plus your older `player` events, so your trades stay on the chart after a page reload.
 - Groups: `maker` (Market makers), `retail` (Retail), `trend` (Trend followers), `informed` (Informed traders), `whale` (Whales), `player` (You). `bought` and `sold` are shares over about the last 10 simulated seconds.
 - Event kinds: `wall`, `spoof`, `cancel`, `market`, `iceberg`, `split`, `news`, `breakout`, `player`.
 - `price` is null when a split order starts, and `size` is null for news.
 - The whales group counts 4: two act on their own, and two serve the whale buttons (one buys, one sells), so you can buy through your own sell wall.
 
 `error`: `{"type": "error", "message": "You can only sell what you can afford to short."}`
+
+`done`: `{"type": "done", "ref": 12}`. The command with that `ref` was carried out.
 
 ### Browser to server
 
@@ -114,5 +116,7 @@ Endpoint: `ws://127.0.0.1:8000/ws`. The page is served from `/`.
 {"type": "order", "side": "buy", "orderType": "limit", "quantity": 10, "price": 99.5}
 {"type": "cancel", "id": 77}
 ```
+
+Any command may also carry a `ref`, a whole number chosen by the page. The server then answers with a `done` or an `error` that has the same `ref`. The buttons use this to show whether a click really worked. Without a `ref` only errors are answered.
 
 `price` is needed only for `wall`, `spoof`, `iceberg` and limit orders. A reset with `"seed": null` picks a random seed. Commands also work while paused: orders are placed immediately, and the page gets a new frame.
