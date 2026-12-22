@@ -18,7 +18,7 @@ Each step is reviewed before the next one starts.
 
 | Step | What we build | Done when | Status |
 |---|---|---|---|
-| 1. Cleanup | Project setup and tidying | Tests pass and the repo looks clean | In review |
+| 1. Cleanup | Project setup and tidying | Tests pass and the repo looks clean | Done |
 | 2. Market fix | Order expiry, shorting, candle fixes, calm/wild settings | Price moves naturally | Not started |
 | 3. Live chart | Candles, timeframes, play/pause, speed | You can watch it in the browser | Not started |
 | 4. Order book view | Side bars and wall lines behind the candles | You can see walls form and break | Not started |
