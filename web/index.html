@@ -37,6 +37,7 @@
         <button type="button" class="toggle" data-layer="heat" aria-pressed="true" title="Lines behind the candles that show where orders were waiting. Brighter means more shares.">Order lines</button>
         <button type="button" class="toggle" data-layer="depth" aria-pressed="true" title="Bars at the right edge that show how many shares are waiting right now. Longer means more. Short bars are stretched a little so you can still see them next to a wall.">Depth bars</button>
         <button type="button" class="toggle" data-layer="events" aria-pressed="true" title="Badges at the bottom of the chart. W is a whale move, N is news, B is a broken wall. Point at one to read it.">Events</button>
+        <button type="button" class="toggle" data-layer="trades" aria-pressed="true" title="Triangles where you traded. Up means you bought, down means you sold. Point at one to read it.">Your trades</button>
         <div class="legend" aria-label="What the colors mean">
           <span class="key key-sell">Sellers waiting (above)</span>
           <span class="key key-buy">Buyers waiting (below)</span>
@@ -121,8 +122,8 @@
           <h2>News</h2>
           <p class="explain">News changes what informed traders think the share is worth. They trade first and the price follows.</p>
           <div class="field-row">
-            <button type="button" class="button" data-news="good" data-needs-server><span aria-hidden="true">▲</span> Good news</button>
-            <button type="button" class="button" data-news="bad" data-needs-server><span aria-hidden="true">▼</span> Bad news</button>
+            <button type="button" class="button" data-news="good" data-needs-server><span aria-hidden="true">▲</span> <span class="button-label">Good news</span></button>
+            <button type="button" class="button" data-news="bad" data-needs-server><span aria-hidden="true">▼</span> <span class="button-label">Bad news</span></button>
           </div>
 
           <label class="switch">
@@ -138,6 +139,7 @@
           <button type="button" role="tab" id="tab-groups" aria-controls="view-groups" aria-selected="true">Traders</button>
           <button type="button" role="tab" id="tab-trades" aria-controls="view-trades" aria-selected="false" tabindex="-1">Trades</button>
           <button type="button" role="tab" id="tab-events" aria-controls="view-events" aria-selected="false" tabindex="-1">Events</button>
+          <button type="button" role="tab" id="tab-book" aria-controls="view-book" aria-selected="false" tabindex="-1">Order book</button>
         </div>
         <div class="view" role="tabpanel" id="view-groups" aria-labelledby="tab-groups">
           <table class="groups">
@@ -161,6 +163,27 @@
           <ul class="events" id="events"></ul>
           <p class="empty" id="events-empty">Nothing yet. Whale moves and news appear here.</p>
         </div>
+        <div class="view" role="tabpanel" id="view-book" aria-labelledby="tab-book" hidden>
+          <div class="order-book" id="order-book">
+            <table>
+              <thead><tr>
+                <th scope="col" title="Orders are grouped in small price steps, the same as on the chart">Price</th>
+                <th scope="col" class="number" title="Shares waiting at this price">Shares</th>
+                <th scope="col" class="number" title="All shares from the best price up to this row. A market order bigger than this moves the price past it.">Total</th>
+              </tr></thead>
+              <tbody id="book-asks" class="book-asks"></tbody>
+              <tbody><tr class="book-middle">
+                <td title="The price of the last trade"><strong id="book-price">-</strong></td>
+                <td colspan="2" class="number" title="The gap between the cheapest seller and the highest buyer. A small gap means trading is cheap.">Spread <span id="book-spread">-</span></td>
+              </tr></tbody>
+              <tbody id="book-bids" class="book-bids"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel panel-book" id="panel-book" aria-label="Order book" hidden>
+        <h2>Order book</h2>
       </section>
     </aside>
   </main>

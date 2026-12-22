@@ -11,12 +11,13 @@ export function setUpTabs(onChange) {
       }
       onChange();
     };
-    tabs.forEach((tab, i) => {
+    tabs.forEach((tab) => {
       tab.addEventListener('click', () => select(tab));
       tab.addEventListener('keydown', (event) => {
         const move = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
         if (!move) return;
-        const next = tabs[(i + move + tabs.length) % tabs.length];
+        const usable = tabs.filter((other) => !other.hidden);
+        const next = usable[(usable.indexOf(tab) + move + usable.length) % usable.length];
         select(next);
         next.focus();
       });

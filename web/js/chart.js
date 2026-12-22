@@ -6,6 +6,7 @@ import { element, formatClock, formatPrice, formatSigned, formatSize } from './f
 import { depthWidth, OrderBookLayer } from './orderbook-layer.js';
 import { COLORS, DEPTH } from './settings.js';
 import { appendCandle, combineCandles, liveCandle } from './timeframes.js';
+import { TradeMarkers } from './trade-markers.js';
 
 const volumeColor = (bar) => (bar.close >= bar.open ? COLORS.buy : COLORS.sell) + '59'; // 59 = 35% visible
 
@@ -57,8 +58,10 @@ export class MarketChart {
 
     this.book = new OrderBookLayer();
     this.badges = new EventBadges();
+    this.trades = new TradeMarkers();
     this.candles.attachPrimitive(this.book);
     this.candles.attachPrimitive(this.badges);
+    this.candles.attachPrimitive(this.trades);
 
     this.chart.subscribeCrosshairMove((event) => {
       this.pointer = event.point && event.paneIndex === 0 ? { ...event.point } : null;
@@ -129,8 +132,18 @@ export class MarketChart {
     if (name === 'heat') this.book.showHeat = visible;
     if (name === 'depth') this.book.showDepth = visible;
     if (name === 'events') this.badges.visible = visible;
+    if (name === 'trades') this.trades.visible = visible;
     this.#reserveDepthRoom();
     this.book.redraw();
+  }
+
+  /** The size that counts as a wall right now, so other views can use the same rule. */
+  get wallSize() {
+    return this.book.wall;
+  }
+
+  flashLevel(side, price) {
+    this.book.flashLevel(side, price);
   }
 
   goToLatest({ animate = true } = {}) {
@@ -153,6 +166,7 @@ export class MarketChart {
     const liveStart = last ? last.time + store.config.candleSeconds : store.startTime;
     this.book.setLive(store.book, store.price, liveStart);
     this.badges.setEvents(store.events, (event) => store.timeOfTick(event.tick), this.bars, this.seconds);
+    this.trades.setTrades(store.myTrades, (tick) => store.timeOfTick(tick), this.bars, this.seconds);
     this.#updatePlayerLines(store.player);
     this.book.redraw();
     this.#showPointerInfo();
@@ -234,9 +248,11 @@ export class MarketChart {
     const index = this.pointer ? this.chart.timeScale().coordinateToLogical(this.pointer.x) ?? newest : newest;
     const bar = this.bars[Math.min(newest, Math.max(0, Math.round(index)))];
     if (bar) this.#showReadout(bar);
-    const badge = this.pointer && this.badges.badgeAt(this.pointer.x, this.pointer.y);
-    const level = this.pointer && !badge && this.book.levelAt(this.pointer.x, this.pointer.y);
-    if (badge) this.#showBadge(badge);
+    const trade = this.pointer && this.trades.markerAt(this.pointer.x, this.pointer.y);
+    const badge = this.pointer && !trade && this.badges.badgeAt(this.pointer.x, this.pointer.y);
+    const level = this.pointer && !trade && !badge && this.book.levelAt(this.pointer.x, this.pointer.y);
+    if (trade) this.#showTrade(trade);
+    else if (badge) this.#showBadge(badge);
     else if (level) this.#showLevel(level);
     else this.tooltip.hidden = true;
   }
@@ -263,6 +279,12 @@ export class MarketChart {
     this.#showTooltip(level.side, title, [
       `${formatSize(level.size)} shares at ${formatPrice(level.price)}`, when,
     ]);
+  }
+
+  #showTrade({ side, size, price, count, tick }) {
+    const lines = [`${formatSize(size)} shares at ${count > 1 ? 'an average of ' : ''}${formatPrice(price)}`];
+    lines.push(count > 1 ? `${count} trades in this candle` : formatClock(this.store.clockOfTick(tick)));
+    this.#showTooltip(side, side === 'buy' ? 'You bought' : 'You sold', lines);
   }
 
   #showBadge(badge) {

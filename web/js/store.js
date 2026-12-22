@@ -14,6 +14,7 @@ export class MarketStore {
     this.books = snapshot.bookHistory.slice(-LIMITS.candles).map((b) => packBook(b, this.config.bucket));
     this.trades = [];
     this.events = [];
+    this.myTrades = [];
     this.version = 0; // goes up when events change, so views know when to redraw
     const first = this.candles[0] ?? snapshot.frame.candle;
     this.firstPrice = first?.open ?? snapshot.frame.price;
@@ -45,6 +46,7 @@ export class MarketStore {
     this.player = frame.player;
     this.#addNew(this.trades, frame.trades, LIMITS.trades);
     if (this.#addNew(this.events, frame.events, LIMITS.events)) this.version++;
+    this.#addNew(this.myTrades, frame.events.filter((e) => e.kind === 'player'), LIMITS.myTrades);
 
     const trimmed = this.candles.length > LIMITS.candles + LIMITS.trimBy;
     if (trimmed) {

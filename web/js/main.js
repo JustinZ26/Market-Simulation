@@ -3,6 +3,7 @@
 import { MarketChart } from './chart.js';
 import { connect } from './connection.js';
 import { Controls, enableControls } from './controls.js';
+import { OrderBookPanel } from './order-book.js';
 import { clearPanels, drawPanels } from './panels.js';
 import { PANEL_REFRESH_MS } from './settings.js';
 import { MarketStore } from './store.js';
@@ -23,8 +24,16 @@ const send = (message) => {
   if (!sent) showToast('Not connected to the market. Try again when it is back.', 'error');
   return sent;
 };
-const trading = new TradingPanel(send);
-const whale = new WhalePanel(send);
+/** Like send, but waits for the server. True only if it really happened. Refusals show up as an error message. */
+const request = async (message) => {
+  const result = await connection.request(message);
+  if (result === 'offline') showToast('Not connected to the market. Try again when it is back.', 'error');
+  if (result === 'timeout') showToast('The market did not answer. Look at Events before you try again.', 'error');
+  return result === 'done';
+};
+const orderBook = new OrderBookPanel();
+const trading = new TradingPanel({ send, request });
+const whale = new WhalePanel({ send, request, onPlaced: (side, price) => chart.flashLevel(side, price) });
 const controls = new Controls({
   send,
   onTimeframe: (seconds) => chart.setTimeframe(seconds),
@@ -42,6 +51,7 @@ function refreshPanels() {
   lastRefresh = performance.now();
   if (!store.ready) return;
   drawPanels(store);
+  orderBook.draw(store, chart.wallSize);
   trading.update(store);
   whale.update(store);
 }
@@ -61,6 +71,7 @@ function onMessage(message) {
   if (message.type === 'snapshot') {
     store.load(message);
     clearPanels();
+    orderBook.clear();
     chart.reload(store);
     controls.load(store);
     whale.load(store);

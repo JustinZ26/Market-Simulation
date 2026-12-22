@@ -18,9 +18,32 @@ export const LIMITS = {
   trimBy: 1000, // drop this many at once, because trimming redraws the whole chart
   trades: 60,
   events: 120,
+  myTrades: 500, // your own trades, drawn on the chart
 };
 
 export const RECONNECT = { firstDelayMs: 500, maxDelayMs: 5000 };
+
+// After a click works, the same button waits this long before it can be used again.
+export const BUTTONS = {
+  orderCooldownMs: 600,
+  whaleCooldownMs: 1200,
+  newsCooldownMs: 3000, // longer, because every news event adds to the one before
+  shakeMs: 300, // when the server says no
+  answerTimeoutMs: 4000, // stop waiting for the server after this
+};
+
+// The order book list in the side panel.
+export const BOOK = {
+  dockQuery: '(min-width: 1021px) and (min-height: 1240px)', // room for its own panel, otherwise a tab
+  rowHeight: 20, // pixels
+  fixedHeight: 58, // pixels for the column titles and the spread row
+  minRows: 3, // on each side
+  maxRows: 14,
+  flashShare: 0.25, // a row lights up when its size changes by this part of a wall
+  flashMs: 600,
+};
+
+export const WALL_FLASH_MS = 1600; // how long a new wall of yours blinks on the chart
 
 export const PANEL_REFRESH_MS = 200; // numbers that change 10 times a second are hard to read
 

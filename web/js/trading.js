@@ -1,13 +1,18 @@
 // Paper trading: the order form, your account and your open orders.
 
+import { ActionButton } from './action-button.js';
 import { element, formatMoney, formatPrice, formatSigned, formatSize } from './format.js';
 import { presetButtons } from './presets.js';
+import { BUTTONS } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
 
 export class TradingPanel {
-  constructor(send) {
+  constructor({ send, request }) {
     this.send = send;
+    this.request = request;
+    this.submitButton = new ActionButton($('order-submit'));
+    this.closeButton = new ActionButton($('close-position'));
     this.form = $('order-form');
     this.fields = this.form.elements;
     this.priceTouched = false; // once you type a price we stop changing it
@@ -31,9 +36,10 @@ export class TradingPanel {
     });
     $('close-position').addEventListener('click', () => {
       const { position } = this.store.player;
-      this.send({
+      const order = {
         type: 'order', side: position > 0 ? 'sell' : 'buy', orderType: 'market', quantity: Math.abs(position),
-      });
+      };
+      this.closeButton.run(() => this.request(order), { done: 'Order sent', cooldownMs: BUTTONS.orderCooldownMs });
     });
   }
 
@@ -69,9 +75,8 @@ export class TradingPanel {
 
     const shares = Number(quantity.value) || 0;
     const each = isLimit ? Number(price.value) : (isBuy ? bestAsk : bestBid) ?? last;
-    const button = $('order-submit');
-    button.dataset.side = side.value;
-    button.textContent = `${isBuy ? 'Buy' : 'Sell'} ${formatSize(shares)} ${shares === 1 ? 'share' : 'shares'}`;
+    $('order-submit').dataset.side = side.value;
+    this.submitButton.setLabel(`${isBuy ? 'Buy' : 'Sell'} ${formatSize(shares)} ${shares === 1 ? 'share' : 'shares'}`);
     const total = `About ${formatMoney(shares * each)}.`;
     $('order-hint').textContent = isLimit
       ? `${total} Waits until someone accepts it.`
@@ -84,7 +89,7 @@ export class TradingPanel {
       type: 'order', side: side.value, orderType: orderType.value, quantity: Math.floor(Number(quantity.value)),
     };
     if (order.orderType === 'limit') order.price = Number(price.value);
-    this.send(order);
+    this.submitButton.run(() => this.request(order), { done: 'Order sent', cooldownMs: BUTTONS.orderCooldownMs });
   }
 
   /** Rebuild the list only when it changed, so a Cancel button never moves while you click it. */

@@ -2,14 +2,15 @@
 // It is a "series primitive", which is how Lightweight Charts lets us draw on its own canvas.
 
 import {
-  averageBooks, barLength, brightness, groupSide, sizeAt, stepsPerBar, wallSize,
+  averageBooks, barLength, brightness, groupSide, priceStep, sizeAt, stepsPerBar, wallSize,
 } from './book-math.js';
 import { formatSize } from './format.js';
-import { BOOK_COLUMN_SECONDS, COLORS, DEPTH, HEAT } from './settings.js';
+import { BOOK_COLUMN_SECONDS, COLORS, DEPTH, HEAT, WALL_FLASH_MS } from './settings.js';
 import { windowStart } from './timeframes.js';
 
 const SHADES = 256;
 const MAX_ROWS = 4000; // protects memory when someone zooms the price scale very far out
+const calmMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 
@@ -27,6 +28,7 @@ export class OrderBookLayer {
     this.lastBooks = []; // the saves inside the newest column, needed to average it again
     this.live = null;
     this.wall = 1;
+    this.flash = null;
     this.dataVersion = 0;
     this.shades = { bids: makeShades(COLORS.buy), asks: makeShades(COLORS.sell) };
     // Two small pictures with one pixel per price step and column. Stretching a row of pixels is
@@ -89,6 +91,19 @@ export class OrderBookLayer {
     for (const book of books) this.append(book);
     this.scaleAge = 0;
     this.needsNewScale = true;
+    this.flash = null;
+  }
+
+  /** Blink around a price for a moment, so you see where your order landed. */
+  flashLevel(side, price) {
+    this.flash = { side, step: priceStep(price, this.bucket, side === 'buy'), start: performance.now() };
+    const animate = () => {
+      if (!this.flash) return;
+      if (performance.now() - this.flash.start > WALL_FLASH_MS) this.flash = null;
+      this.redraw();
+      requestAnimationFrame(animate);
+    };
+    animate();
   }
 
   append(book) {
@@ -215,6 +230,7 @@ export class OrderBookLayer {
         this.#drawLive(space, map, bars);
       }
       this.#drawDepth(space, map, bars);
+      this.#drawFlash(space, map);
       context.restore();
     });
   }
@@ -311,6 +327,25 @@ export class OrderBookLayer {
         context.fillRect(from * hr, Math.round(y * vr - height / 2), Math.max(0, to - from) * hr, height);
       }
     }
+    context.globalAlpha = 1;
+  }
+
+  #drawFlash({ context, mediaSize, horizontalPixelRatio: hr, verticalPixelRatio: vr }, map) {
+    if (!this.flash) return;
+    const age = (performance.now() - this.flash.start) / WALL_FLASH_MS;
+    if (age > 1) return;
+    const y = map.y0 + this.flash.step * map.pxPerStep;
+    const from = Math.max(0, map.x0 + (this.liveStart - map.t0) * map.pxPerSecond);
+    const half = this.#lineHeights(map).wall / 2 + 4;
+    // Two soft waves instead of hard blinking. With reduced motion it only stays lit.
+    const strength = calmMotion.matches ? 0.6 : Math.abs(Math.cos(age * Math.PI * 2)) * (1 - age * 0.5);
+    context.globalAlpha = strength;
+    context.strokeStyle = COLORS.you;
+    context.lineWidth = 1.5 * vr;
+    context.strokeRect(from * hr, (y - half) * vr, (mediaSize.width - from - 2) * hr, half * 2 * vr);
+    context.fillStyle = this.flash.side === 'buy' ? COLORS.buyText : COLORS.sellText;
+    context.globalAlpha = strength * 0.35;
+    context.fillRect(from * hr, (y - half) * vr, (mediaSize.width - from - 2) * hr, half * 2 * vr);
     context.globalAlpha = 1;
   }
 

@@ -1,37 +1,42 @@
 // Buttons that move the market: whale orders, news, and whether traders react to walls.
 
+import { ActionButton } from './action-button.js';
 import { formatSize } from './format.js';
 import { presetButtons } from './presets.js';
+import { BUTTONS } from './settings.js';
 
 const $ = (id) => document.getElementById(id);
 
 // `steps` is how far from the price we suggest placing it, counted in order book steps.
 const KINDS = {
   wall: {
-    label: 'Wall', button: 'Place wall', steps: 10,
+    label: 'Wall', button: 'Place wall', done: 'Wall placed', steps: 10,
     explain: 'One big order that everyone can see. The price often stops there until other traders use it up.',
   },
   spoof: {
-    label: 'Fake wall', button: 'Place fake wall', steps: 10,
+    label: 'Fake wall', button: 'Place fake wall', done: 'Fake wall placed', steps: 10,
     explain: 'Looks like a wall, but the whale cancels it before it trades. It is a trick to scare others, and illegal in real markets.',
   },
   market: {
-    label: 'Big market order', button: 'Send market order',
+    label: 'Big market order', button: 'Send market order', done: 'Market order sent',
     explain: 'Trades everything right now at any price. It eats through the waiting orders, so the price jumps.',
   },
   iceberg: {
-    label: 'Iceberg', button: 'Place iceberg', steps: 2,
+    label: 'Iceberg', button: 'Place iceberg', done: 'Iceberg placed', steps: 2,
     explain: 'A big order that shows only a small part. When that part is used up, the next part appears.',
   },
   split: {
-    label: 'Split order', button: 'Start split order',
+    label: 'Split order', button: 'Start split order', done: 'Split order started',
     explain: 'A big order cut into many small ones over time, so fewer traders notice it.',
   },
 };
 
 export class WhalePanel {
-  constructor(send) {
-    this.send = send;
+  /** `onPlaced(side, price)` runs when an order of yours starts waiting in the book. */
+  constructor({ send, request, onPlaced }) {
+    this.request = request;
+    this.onPlaced = onPlaced;
+    this.submitButton = new ActionButton($('whale-submit'));
     this.form = $('whale-form');
     this.fields = this.form.elements;
     this.priceTouched = false;
@@ -49,7 +54,11 @@ export class WhalePanel {
       this.#submit();
     });
     for (const button of document.querySelectorAll('[data-news]')) {
-      button.addEventListener('click', () => send({ type: 'news', direction: button.dataset.news }));
+      const action = new ActionButton(button);
+      button.addEventListener('click', () => action.run(
+        () => request({ type: 'news', direction: button.dataset.news }),
+        { done: 'Released', cooldownMs: BUTTONS.newsCooldownMs, countdown: true },
+      ));
     }
     $('wall-reaction').addEventListener('change', (event) => {
       send({ type: 'wallReaction', enabled: event.target.checked });
@@ -79,7 +88,7 @@ export class WhalePanel {
     const { kind, side, price } = this.fields;
     const { explain, button, steps } = KINDS[kind.value];
     if ($('whale-explain').textContent !== explain) $('whale-explain').textContent = explain;
-    $('whale-submit').textContent = button;
+    this.submitButton.setLabel(button);
     $('whale-price-field').hidden = steps === undefined;
     if (steps === undefined || this.priceTouched) return;
     const { bestBid, bestAsk, price: last, config } = this.store;
@@ -93,6 +102,11 @@ export class WhalePanel {
     const { kind, side, size, price } = this.fields;
     const message = { type: 'whale', kind: kind.value, side: side.value, size: Math.floor(Number(size.value)) };
     if (KINDS[kind.value].steps !== undefined) message.price = Number(price.value);
-    this.send(message);
+    const send = async () => {
+      const accepted = await this.request(message);
+      if (accepted && message.price) this.onPlaced(message.side, message.price);
+      return accepted;
+    };
+    this.submitButton.run(send, { done: KINDS[kind.value].done, cooldownMs: BUTTONS.whaleCooldownMs });
   }
 }

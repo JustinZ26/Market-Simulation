@@ -5,6 +5,34 @@ export function toStep(price, bucket) {
   return Math.round(price / bucket);
 }
 
+/** The step a single order falls in. Bids round down and asks round up, the same as the server does. */
+export function priceStep(price, bucket, isBid) {
+  const raw = Number((price / bucket).toFixed(6)); // 99.95 / 0.05 is 1998.9999..., so tidy it up first
+  return isBid ? Math.floor(raw) : Math.ceil(raw);
+}
+
+/**
+ * The `count` best levels of one side, best first. `total` adds up everything until that price.
+ * A wall further away takes the last row, because it matters more than one more normal level.
+ */
+export function bookRows(side, count, wall) {
+  const rows = [];
+  let total = 0;
+  for (let i = 0; i < side.steps.length; i++) {
+    const size = side.sizes[i];
+    total += size;
+    if (i < count) {
+      rows.push({ step: side.steps[i], size, total, isFar: false });
+    } else if (size >= wall) {
+      rows[count - 1] = { step: side.steps[i], size, total, isFar: true };
+      break;
+    }
+    // A wall that is already in the last row must not be replaced by the next one.
+    if (i === count - 1 && size >= wall) break;
+  }
+  return rows;
+}
+
 /** Store one side of the book in two small arrays. Thousands of saves fit in a few megabytes. */
 export function packSide(levels, bucket) {
   const steps = new Int32Array(levels.length);
