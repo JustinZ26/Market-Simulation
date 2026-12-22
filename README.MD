@@ -2,6 +2,8 @@
 
 A Python trading market simulator with a real orderbook matching engine, three types of market actors, and a full analysis dashboard. Built from scratch as a learning project.
 
+Next goal: a live, TradingView-style view of the market and its order book. See the [project plan](docs/PLAN.md) for the roadmap and known problems.
+
 ---
 
 ## Project Structure
@@ -22,20 +24,24 @@ trading_sim/
 │   └── informed_trader.py
 │
 ├── simulation/
-│   ├── __init__.py
 │   ├── engine.py           # The main loop — ticks, spawns actor actions
 │   └── config.py           # All your tunable numbers in one place
 │
 ├── analysis/
-│   ├── __init__.py
 │   └── visualizer.py       # Charts, OHLC plots (matplotlib)
 │
 ├── tests/
 │   ├── test_orderbook.py
 │   └── test_actors.py
 │
+├── docs/
+│   └── PLAN.md             # Roadmap, known problems, decisions
+│
 ├── main.py                 # Entry point — just runs the simulation
-└── README.md
+├── requirements.txt        # What you need to run it
+├── requirements-dev.txt    # The above, plus pytest for the tests
+├── CLAUDE.md               # Instructions for Claude Code
+└── README.MD
 ```
 
 ---
@@ -45,10 +51,13 @@ trading_sim/
 **Always run from the `trading_sim/` root folder, and always run `main.py` — never run any other file directly.**
 
 ```bash
-# Step 1 — navigate to the project root (adjust path to wherever you saved it)
-cd C:\Users\justi\Desktop\trading_sim
+# Step 1 — navigate to the project root (wherever you saved it)
+cd path/to/trading_sim
 
-# Step 2 — run the entry point
+# Step 2 — install what it needs (only the first time)
+python -m pip install -r requirements.txt
+
+# Step 3 — run the entry point
 python main.py
 ```
 
@@ -58,6 +67,7 @@ python main.py
 
 ```bash
 # Run all tests (also from the trading_sim root folder)
+python -m pip install -r requirements-dev.txt   # only the first time
 python -m pytest tests/ -v
 ```
 
@@ -274,4 +284,4 @@ Change these values in `config.py` and observe what happens:
 - Set `RETAIL_AGGRESSION = 1.0` → retail always uses market orders, more volatile price
 - Set `NUM_MARKET_MAKERS = 0` → no liquidity, watch the spread explode
 - Set `RANDOM_SEED = None` → different market every run
-- Set `SIM_TICKS = 2000` → longer run, trends have more time to develop
+- Set `SIM_TICKS = 20_000` → longer run, trends have more time to develop
