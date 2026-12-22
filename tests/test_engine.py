@@ -94,7 +94,7 @@ def test_same_seed_same_market():
 
 
 def test_seed_comes_from_config_or_is_random():
-    assert SimulationEngine().seed == cfg.RANDOM_SEED
+    assert SimulationEngine(config=SimpleNamespace(RANDOM_SEED=42)).seed == 42
     engine = SimulationEngine(config=SimpleNamespace(RANDOM_SEED=None))
     assert isinstance(engine.seed, int)
 

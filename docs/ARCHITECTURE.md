@@ -96,6 +96,8 @@ Endpoint: `ws://127.0.0.1:8000/ws`. The page is served from `/`.
 - `closed`, `trades` and `events` hold only what is new since the last frame. `trades` is limited to the newest 50 per frame, and the frame inside a snapshot carries recent trades and events to fill the panels.
 - Groups: `maker` (Market makers), `retail` (Retail), `trend` (Trend followers), `informed` (Informed traders), `whale` (Whales), `player` (You). `bought` and `sold` are shares over about the last 10 simulated seconds.
 - Event kinds: `wall`, `spoof`, `cancel`, `market`, `iceberg`, `split`, `news`, `breakout`, `player`.
+- `price` is null when a split order starts, and `size` is null for news.
+- The whales group counts 4: two act on their own, and two serve the whale buttons (one buys, one sells), so you can buy through your own sell wall.
 
 `error`: `{"type": "error", "message": "You can only sell what you can afford to short."}`
 
@@ -113,4 +115,4 @@ Endpoint: `ws://127.0.0.1:8000/ws`. The page is served from `/`.
 {"type": "cancel", "id": 77}
 ```
 
-`price` is needed only for `wall`, `spoof`, `iceberg` and limit orders. Commands also work while paused: orders are placed immediately, and the page gets a new frame.
+`price` is needed only for `wall`, `spoof`, `iceberg` and limit orders. A reset with `"seed": null` picks a random seed. Commands also work while paused: orders are placed immediately, and the page gets a new frame.

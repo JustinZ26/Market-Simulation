@@ -17,7 +17,7 @@ TICKS_PER_SECOND = 10       # ticks per real second at 1x speed
 
 # --- Simulation ---
 SIM_TICKS       = 5000      # ticks for engine.run() when no number is given
-RANDOM_SEED     = 42        # same seed = same market. None = a new market each time
+RANDOM_SEED     = None      # None = a new market each time. A number like 42 = always the same market
 
 # --- Memory limits (the live market can run for hours) ---
 MAX_TRADES      = 50_000    # newest trades kept
