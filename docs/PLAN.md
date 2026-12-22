@@ -26,6 +26,7 @@ Steps 2 to 7 were built together, and are reviewed at the end.
 | 6. Realism report | Comparison with real price data | We have numbers to show | Built, in review |
 | 7. Trading game | Buy/sell, balance, profit and loss | You can trade against the bots | Built, in review |
 | 8. Feedback and order book | Buttons that show what happened, order book list, your trades on the chart | Every click gets an answer and you can read the book | Built, in review |
+| 9. More life | Circles for big trades, price flash, optional sound | You notice big moments without searching for them | Built, in review |
 
 ## Known limits
 
@@ -39,7 +40,6 @@ Steps 2 to 7 were built together, and are reviewed at the end.
 - A short GIF of the live chart in the README
 - Volume profile: trades that already happened at each price
 - Host it online
-- More life: big trades and fast moves stand out, optional sound
 - Whale report: what your last whale move did to the market
 - Challenges, only if this becomes more of a game
 
@@ -52,6 +52,9 @@ Steps 2 to 7 were built together, and are reviewed at the end.
 - Bars at the side show orders that are still waiting: longer means more. A volume profile (trades that already happened) may come later as an option.
 - It is a simulation first, not a game.
 - After a click works, that button waits a moment, so a double click cannot act twice. News waits longest, because every news event adds up.
+- A big trade is one order that trades 130 shares or more. We measured 8 markets: about 2 to 6 per minute, so a circle stays special.
+- "Unusually fast" is compared with the last 60 candles, so the price flash works in calm and wild markets.
+- Sound starts off, and the page remembers your choice.
 
 **Market**
 - Calm and wild markets are two groups of settings that you can switch between.

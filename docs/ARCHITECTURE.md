@@ -61,7 +61,7 @@ Endpoint: `ws://127.0.0.1:8000/ws`. The page is served from `/`.
   "config": {
     "ticksPerSecond": 10, "candleTicks": 50, "candleSeconds": 5,
     "speeds": [1, 5, 20], "modes": ["calm", "wild"], "bucket": 0.05,
-    "whaleSize": 2000, "whaleMaxSize": 20000
+    "whaleSize": 2000, "whaleMaxSize": 20000, "bigTradeSize": 130
   },
   "status": {"...": "see status"},
   "candles": [{"time": 1700000000, "open": 100.0, "high": 100.2, "low": 99.9, "close": 100.1, "volume": 320}],
@@ -80,7 +80,8 @@ Endpoint: `ws://127.0.0.1:8000/ws`. The page is served from `/`.
   "closed": [{"candle": {"...": "candle"}, "book": {"...": "bookHistory entry"}}],
   "candle": {"...": "unfinished candle, or null"},
   "book": {"bids": [[100.10, 35]], "asks": [[100.15, 20]]},
-  "trades": [{"id": 9, "tick": 1234, "price": 100.12, "quantity": 5, "side": "buy", "buyer": "retail", "seller": "maker"}],
+  "trades": [{"id": 9, "tick": 1234, "price": 100.12, "quantity": 5, "side": "buy", "buyer": "retail", "seller": "maker", "big": false}],
+  "bigTrades": [{"id": 4, "tick": 1234, "side": "buy", "size": 2000, "price": 100.31, "group": "whale"}],
   "groups": [{"group": "whale", "label": "Whales", "count": 2, "position": 1500, "pnl": -210.5, "bought": 400, "sold": 100}],
   "events": [{"id": 3, "tick": 1200, "kind": "wall", "side": "sell", "price": 105.0, "size": 2000, "text": "Whale placed a 2,000 sell wall at 105.00"}],
   "player": {
@@ -94,6 +95,7 @@ Endpoint: `ws://127.0.0.1:8000/ws`. The page is served from `/`.
 - `time` is Unix seconds: a fixed start time plus the candle's start in simulated seconds. It always increases by `candleSeconds`.
 - `book` and `bookHistory` are grouped into price steps of `config.bucket` (bids rounded down, asks rounded up), only levels near the price, best first. `bookHistory` is the book when that candle closed.
 - `closed`, `trades` and `events` hold only what is new since the last frame. `trades` is limited to the newest 50 per frame, and the frame inside a snapshot carries recent trades and events to fill the panels, plus your older `player` events, so your trades stay on the chart after a page reload.
+- `bigTrades` are orders that traded at least `BIG_TRADE_SIZE` shares at once. One order often trades with many small ones, so the server adds those trades up, and `price` is their average. `big` marks the single trades that belong to one. Like `trades`, only new ones are sent, and a snapshot carries all that are kept.
 - Groups: `maker` (Market makers), `retail` (Retail), `trend` (Trend followers), `informed` (Informed traders), `whale` (Whales), `player` (You). `bought` and `sold` are shares over about the last 10 simulated seconds.
 - Event kinds: `wall`, `spoof`, `cancel`, `market`, `iceberg`, `split`, `news`, `breakout`, `player`.
 - `price` is null when a split order starts, and `size` is null for news.
