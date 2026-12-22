@@ -36,6 +36,8 @@ BOOK_VIEW_RANGE = 0.04          # how far from the price the book view goes, eac
 WARMUP_CANDLES  = 120           # candles already played when the page opens, so the chart is not empty
 MAX_CANDLES_SENT = 2000         # newest candles sent when a page connects
 MAX_BOOK_HISTORY = 600          # past order books kept for the chart background
+BIG_TRADE_SIZE  = 130           # one order that trades this many shares gets a circle, about 2 to 6 per minute
+MAX_BIG_TRADES  = 400           # newest big trades kept for the chart
 
 # --- True value (the hidden "real worth" that only informed traders can see) ---
 VALUE_VOL_MEMORY    = 0.9995    # how slowly calm and busy periods change (closer to 1 = slower)

@@ -25,7 +25,7 @@ def make_config(**changes):
     values = dict(
         SERVER_HOST="127.0.0.1", SERVER_PORT=8000, SPEEDS=(1, 5, 20), FRAMES_PER_SECOND=50,
         TICKS_PER_SECOND=10, CANDLE_SIZE=5, BOOK_BUCKET=0.05, BOOK_VIEW_RANGE=0.04,
-        MAX_CANDLES_SENT=8, MAX_BOOK_HISTORY=4, WHALE_DEFAULT_SIZE=2000, WHALE_MAX_SIZE=20000,
+        MAX_CANDLES_SENT=8, MAX_BOOK_HISTORY=4, BIG_TRADE_SIZE=100, MAX_BIG_TRADES=3, WHALE_DEFAULT_SIZE=2000, WHALE_MAX_SIZE=20000,
         RANDOM_SEED=42, MARKET_MODE="wild", WARMUP_CANDLES=3,
     )
     return SimpleNamespace(**{**values, **changes})
@@ -262,6 +262,25 @@ def test_bad_commands_give_a_message(text):
     assert 5 < len(str(error.value)) < 200
 
 
+# ── big trades ───────────────────────────────────────────────────────────────
+
+def test_a_big_order_is_added_up_from_its_small_trades():
+    session = make_session(make_config())
+    trades = session.engine.trades
+    trades += [Trade("r1", "m1", 100.0, 60, 0, 1, "buy"), Trade("r1", "m1", 101.0, 60, 0, 2, "buy"),
+               Trade("r1", "m1", 100.0, 99, 0, 3, "sell")]     # another taker and side, just too small
+    assert session.big_trades_since(0) == [
+        {"id": 1, "tick": 0, "side": "buy", "size": 120, "price": 100.5, "group": "retail"}]
+    assert [t["big"] for t in session.trades_json(trades)] == [True, True, False]
+    assert session.big_trades_since(1) == []       # nothing is counted twice
+
+
+def test_only_the_newest_big_trades_are_kept():
+    session = make_session(make_config())
+    session.engine.trades += [Trade("r1", "m1", 100.0, 100, i, i, "buy") for i in range(1, 6)]
+    assert [t["id"] for t in session.big_trades_since(0)] == [3, 4, 5]
+
+
 # ── the live connection ──────────────────────────────────────────────────────
 
 def test_snapshot_and_frame_shapes():
@@ -271,6 +290,7 @@ def test_snapshot_and_frame_shapes():
         assert snap["config"] == {
             "ticksPerSecond": 10, "candleTicks": 5, "candleSeconds": 0.5, "speeds": [1, 5, 20],
             "modes": ["calm", "wild"], "bucket": 0.05, "whaleSize": 2000, "whaleMaxSize": 20000,
+            "bigTradeSize": 100,
         }
         assert set(snap["status"]) == {"tick", "running", "speed", "mode", "wallReaction", "seed"}
         assert len(snap["candles"]) >= 3        # the warm-up filled the chart
@@ -279,10 +299,10 @@ def test_snapshot_and_frame_shapes():
 
         frame = snap["frame"]
         assert set(frame) == {"type", "status", "price", "bestBid", "bestAsk", "closed", "candle",
-                              "book", "trades", "groups", "events", "player"}
+                              "book", "trades", "bigTrades", "groups", "events", "player"}
         assert frame["closed"] == [] and frame["events"]
         assert frame["trades"][0] == {"id": 1, "tick": 1, "price": 100.0, "quantity": 1,
-                                      "side": "buy", "buyer": "retail", "seller": "maker"}
+                                      "side": "buy", "buyer": "retail", "seller": "maker", "big": False}
 
 
 def test_the_market_runs_and_nothing_is_missed():

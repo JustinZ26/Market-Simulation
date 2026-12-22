@@ -36,6 +36,7 @@ class Client:
         self.closed_sent = 0
         self.last_trade = 0
         self.last_event = 0
+        self.last_big_trade = 0
         self.answers = deque(maxlen=20)
         self.frame_due = True
         self.wake = asyncio.Event()
@@ -219,7 +220,7 @@ class LiveMarket:
         session, cfg = self.session, self.cfg
         client.session = session
         client.closed_sent = session.closed_total
-        client.last_trade = client.last_event = 0
+        client.last_trade = client.last_event = client.last_big_trade = 0
         history = list(session.history)
         frame = self._frame(client, [], TRADES_IN_SNAPSHOT, EVENTS_IN_SNAPSHOT)
         return {
@@ -233,6 +234,7 @@ class LiveMarket:
                 "bucket": cfg.BOOK_BUCKET,
                 "whaleSize": cfg.WHALE_DEFAULT_SIZE,
                 "whaleMaxSize": cfg.WHALE_MAX_SIZE,
+                "bigTradeSize": cfg.BIG_TRADE_SIZE,
             },
             "status": frame["status"],
             "candles": [entry["candle"] for entry in history[-cfg.MAX_CANDLES_SENT:]],
@@ -246,6 +248,9 @@ class LiveMarket:
             self._shared = session.shared_frame()
         trades = session.engine.book.trades_since(client.last_trade)
         events = session.engine.events_since(client.last_event)
+        big_trades = session.big_trades_since(client.last_big_trade)
+        if big_trades:
+            client.last_big_trade = big_trades[-1]["id"]
         if trades:
             client.last_trade = trades[-1].id
         if events:
@@ -257,6 +262,7 @@ class LiveMarket:
             **self._shared,
             "closed": closed,
             "trades": session.trades_json(trades[-max_trades:]),
+            "bigTrades": big_trades,
             "events": newest_events(events, max_events) if max_events else events,
         }
 
