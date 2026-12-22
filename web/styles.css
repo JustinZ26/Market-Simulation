@@ -103,11 +103,16 @@ button:disabled { cursor: not-allowed; opacity: 0.45; }
 }
 .brand { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
 .price { display: flex; align-items: baseline; gap: 8px; min-width: 190px; }
-.price-now { font-size: 21px; font-weight: 600; line-height: 1.2; }
+.price-now { margin: 0 -5px; padding: 0 5px; border-radius: 4px; font-size: 21px; font-weight: 600; line-height: 1.2; }
 .playback { display: flex; gap: 8px; }
 .play { width: 84px; }
 .play svg { width: 13px; height: 13px; fill: currentColor; }
 .play[data-running="true"] .icon-play, .play:not([data-running="true"]) .icon-pause { display: none; }
+.sound { margin-left: auto; width: 34px; padding: 0; }
+.sound svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+.sound .speaker { fill: currentColor; stroke: none; }
+.sound[aria-pressed="true"] .cross, .sound[aria-pressed="false"] .waves { display: none; }
+.sound[aria-pressed="false"] { color: var(--muted); }
 
 /* Page layout */
 .layout { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; }
@@ -287,6 +292,9 @@ thead th { padding: 0 0 6px; color: var(--muted); font-size: 12px; font-weight: 
 .time { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .trades td { vertical-align: top; }
 .trades .time { width: 66px; padding-top: 6px; }
+.trades .big td { font-weight: 600; }
+.trades .big-buy { background: #2a9d8a33; }
+.trades .big-sell { background: #e5484d33; }
 .trades .mine { background: #232c40; }
 .events li { display: grid; grid-template-columns: 20px 1fr auto; gap: 8px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid #1f2534; }
 .badge { width: 18px; border: 1px solid currentColor; border-radius: 3px; font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }

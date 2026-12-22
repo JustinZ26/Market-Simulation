@@ -15,6 +15,7 @@ export class MarketStore {
     this.trades = [];
     this.events = [];
     this.myTrades = [];
+    this.bigTrades = [];
     this.version = 0; // goes up when events change, so views know when to redraw
     const first = this.candles[0] ?? snapshot.frame.candle;
     this.firstPrice = first?.open ?? snapshot.frame.price;
@@ -23,7 +24,7 @@ export class MarketStore {
     this.ready = true;
   }
 
-  /** Add one frame. Returns the base candles and books that closed, for the chart. */
+  /** Add one frame. Returns what is new in it: closed candles with their books, events and big trades. */
   apply(frame) {
     const closed = [];
     for (const { candle, book } of frame.closed ?? []) {
@@ -45,7 +46,9 @@ export class MarketStore {
     this.groups = frame.groups;
     this.player = frame.player;
     this.#addNew(this.trades, frame.trades, LIMITS.trades);
-    if (this.#addNew(this.events, frame.events, LIMITS.events)) this.version++;
+    const newEvents = this.#addNew(this.events, frame.events, LIMITS.events);
+    if (newEvents.length) this.version++;
+    const newBigTrades = this.#addNew(this.bigTrades, frame.bigTrades, LIMITS.bigTrades);
     this.#addNew(this.myTrades, frame.events.filter((e) => e.kind === 'player'), LIMITS.myTrades);
 
     const trimmed = this.candles.length > LIMITS.candles + LIMITS.trimBy;
@@ -54,7 +57,7 @@ export class MarketStore {
       const oldest = this.candles[0].time;
       this.books = this.books.filter((b) => b.time >= oldest);
     }
-    return { closed, trimmed };
+    return { closed, trimmed, newEvents, newBigTrades };
   }
 
   /** Trades and events only carry a tick, so we turn the tick into the time of its candle. */
@@ -76,12 +79,12 @@ export class MarketStore {
     return frame.candle?.time ?? 0;
   }
 
-  /** Both lists are oldest first. Ids always go up, so an id we have seen is skipped. */
+  /** Both lists are oldest first. Ids always go up, so an id we have seen is skipped. Returns the new ones. */
   #addNew(list, items, limit) {
     const lastId = list[list.length - 1]?.id ?? -Infinity;
     const fresh = (items ?? []).filter((item) => item.id > lastId);
     list.push(...fresh);
     if (list.length > limit) list.splice(0, list.length - limit);
-    return fresh.length > 0;
+    return fresh;
   }
 }

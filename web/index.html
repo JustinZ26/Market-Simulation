@@ -27,6 +27,9 @@
 
     <div class="segmented" id="modes" role="group" aria-label="Market mood"></div>
     <button type="button" class="button" id="reset" data-needs-server title="Throw this market away and start a new one">Reset</button>
+    <button type="button" class="button sound" id="sound" aria-label="Sound" aria-pressed="false">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path class="speaker" d="M2 6v4h2.5L8 13V3L4.5 6z"/><path class="waves" d="M10.5 5.5a3.5 3.5 0 0 1 0 5M12.5 3.5a6.3 6.3 0 0 1 0 9"/><path class="cross" d="M10.5 6l4 4M14.5 6l-4 4"/></svg>
+    </button>
   </header>
 
   <main class="layout">
@@ -38,6 +41,7 @@
         <button type="button" class="toggle" data-layer="depth" aria-pressed="true" title="Bars at the right edge that show how many shares are waiting right now. Longer means more. Short bars are stretched a little so you can still see them next to a wall.">Depth bars</button>
         <button type="button" class="toggle" data-layer="events" aria-pressed="true" title="Badges at the bottom of the chart. W is a whale move, N is news, B is a broken wall. Point at one to read it.">Events</button>
         <button type="button" class="toggle" data-layer="trades" aria-pressed="true" title="Triangles where you traded. Up means you bought, down means you sold. Point at one to read it.">Your trades</button>
+        <button type="button" class="toggle" data-layer="big" aria-pressed="true" title="Circles where one order traded many shares at once. Bigger means more shares, an orange edge means a whale.">Big trades</button>
         <div class="legend" aria-label="What the colors mean">
           <span class="key key-sell">Sellers waiting (above)</span>
           <span class="key key-buy">Buyers waiting (below)</span>

@@ -1,8 +1,9 @@
 import {
   CandlestickSeries, ColorType, createChart, CrosshairMode, HistogramSeries, LineStyle,
 } from '../vendor/lightweight-charts.standalone.production.mjs';
+import { BigTrades } from './big-trades.js';
 import { EventBadges } from './event-badges.js';
-import { element, formatClock, formatPrice, formatSigned, formatSize } from './format.js';
+import { element, formatClock, formatPrice, formatSigned, formatSize, GROUP_NAMES } from './format.js';
 import { depthWidth, OrderBookLayer } from './orderbook-layer.js';
 import { COLORS, DEPTH } from './settings.js';
 import { appendCandle, combineCandles, liveCandle } from './timeframes.js';
@@ -59,8 +60,10 @@ export class MarketChart {
     this.book = new OrderBookLayer();
     this.badges = new EventBadges();
     this.trades = new TradeMarkers();
+    this.bigTrades = new BigTrades();
     this.candles.attachPrimitive(this.book);
     this.candles.attachPrimitive(this.badges);
+    this.candles.attachPrimitive(this.bigTrades);
     this.candles.attachPrimitive(this.trades);
 
     this.chart.subscribeCrosshairMove((event) => {
@@ -105,7 +108,8 @@ export class MarketChart {
   }
 
   /** Add one frame. Only the last candle changes, so this stays cheap however long the history is. */
-  update(store, { closed, trimmed }) {
+  update(store, { closed, trimmed, newBigTrades }) {
+    this.bigTrades.announce(newBigTrades);
     if (trimmed) {
       this.reload(store, { keepView: true });
       return;
@@ -133,6 +137,7 @@ export class MarketChart {
     if (name === 'depth') this.book.showDepth = visible;
     if (name === 'events') this.badges.visible = visible;
     if (name === 'trades') this.trades.visible = visible;
+    if (name === 'big') this.bigTrades.visible = visible;
     this.#reserveDepthRoom();
     this.book.redraw();
   }
@@ -166,7 +171,9 @@ export class MarketChart {
     const liveStart = last ? last.time + store.config.candleSeconds : store.startTime;
     this.book.setLive(store.book, store.price, liveStart);
     this.badges.setEvents(store.events, (event) => store.timeOfTick(event.tick), this.bars, this.seconds);
-    this.trades.setTrades(store.myTrades, (tick) => store.timeOfTick(tick), this.bars, this.seconds);
+    const timeOf = (tick) => store.timeOfTick(tick);
+    this.trades.setTrades(store.myTrades, timeOf, this.bars, this.seconds);
+    this.bigTrades.setTrades(store.bigTrades, timeOf, this.bars, this.seconds, store.config.bigTradeSize);
     this.#updatePlayerLines(store.player);
     this.book.redraw();
     this.#showPointerInfo();
@@ -250,9 +257,11 @@ export class MarketChart {
     if (bar) this.#showReadout(bar);
     const trade = this.pointer && this.trades.markerAt(this.pointer.x, this.pointer.y);
     const badge = this.pointer && !trade && this.badges.badgeAt(this.pointer.x, this.pointer.y);
-    const level = this.pointer && !trade && !badge && this.book.levelAt(this.pointer.x, this.pointer.y);
+    const big = this.pointer && !trade && !badge && this.bigTrades.tradeAt(this.pointer.x, this.pointer.y);
+    const level = this.pointer && !trade && !badge && !big && this.book.levelAt(this.pointer.x, this.pointer.y);
     if (trade) this.#showTrade(trade);
     else if (badge) this.#showBadge(badge);
+    else if (big) this.#showBigTrade(big);
     else if (level) this.#showLevel(level);
     else this.tooltip.hidden = true;
   }
@@ -285,6 +294,13 @@ export class MarketChart {
     const lines = [`${formatSize(size)} shares at ${count > 1 ? 'an average of ' : ''}${formatPrice(price)}`];
     lines.push(count > 1 ? `${count} trades in this candle` : formatClock(this.store.clockOfTick(tick)));
     this.#showTooltip(side, side === 'buy' ? 'You bought' : 'You sold', lines);
+  }
+
+  #showBigTrade({ side, size, price, group, tick }) {
+    this.#showTooltip(group === 'whale' ? 'whale' : side, `Big ${side === 'buy' ? 'buy' : 'sell'}`, [
+      `${GROUP_NAMES[group] ?? group}: ${formatSize(size)} shares at once`,
+      `Average price ${formatPrice(price)}`, formatClock(this.store.clockOfTick(tick)),
+    ]);
   }
 
   #showBadge(badge) {

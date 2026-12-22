@@ -7,6 +7,8 @@ import { OrderBookPanel } from './order-book.js';
 import { clearPanels, drawPanels } from './panels.js';
 import { PANEL_REFRESH_MS } from './settings.js';
 import { MarketStore } from './store.js';
+import { PriceFlash } from './price-flash.js';
+import { Sounds } from './sounds.js';
 import { setUpTabs } from './tabs.js';
 import { showToast } from './toasts.js';
 import { TradingPanel } from './trading.js';
@@ -32,6 +34,8 @@ const request = async (message) => {
   return result === 'done';
 };
 const orderBook = new OrderBookPanel();
+const priceFlash = new PriceFlash($('price'));
+const sounds = new Sounds($('sound'));
 const trading = new TradingPanel({ send, request });
 const whale = new WhalePanel({ send, request, onPlaced: (side, price) => chart.flashLevel(side, price) });
 const controls = new Controls({
@@ -72,14 +76,18 @@ function onMessage(message) {
     store.load(message);
     clearPanels();
     orderBook.clear();
+    priceFlash.clear();
     chart.reload(store);
     controls.load(store);
     whale.load(store);
     refreshPanels();
     showCover(null);
   } else if (message.type === 'frame' && store.ready) {
-    chart.update(store, store.apply(message));
+    const news = store.apply(message);
+    chart.update(store, news);
     controls.update(store);
+    priceFlash.update(store);
+    sounds.play(news);
     schedulePanels();
   } else if (message.type === 'error') {
     showToast(message.message, 'error');

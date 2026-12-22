@@ -1,13 +1,10 @@
 // The lower side panel: trader groups, trades and events. It only reads the store.
 
 import { badgeType } from './event-badges.js';
-import { element, formatClock, formatCompact, formatPrice, formatSigned, formatSize } from './format.js';
+import { element, formatClock, formatCompact, formatPrice, formatSigned, formatSize, GROUP_NAMES } from './format.js';
 
 const $ = (id) => document.getElementById(id);
 
-const NAMES = {
-  maker: 'Market makers', retail: 'Retail', trend: 'Trend followers', informed: 'Informed', whale: 'Whales', player: 'You',
-};
 const HINTS = {
   maker: 'They always offer to buy and to sell, and earn the small difference',
   retail: 'Many small traders who often follow the crowd',
@@ -40,7 +37,7 @@ function groupRow(group) {
   name.scope = 'row';
   name.title = HINTS[group.group] ?? '';
   const doing = element('small');
-  name.append(element('span', '', NAMES[group.group] ?? group.label), doing);
+  name.append(element('span', '', GROUP_NAMES[group.group] ?? group.label), doing);
 
   const flow = element('td', 'flow');
   const sold = element('span', 'flow-number');
@@ -91,7 +88,7 @@ function tradeRow(store, trade) {
   const isBuy = trade.side === 'buy';
   const taker = isBuy ? trade.buyer : trade.seller;
   const maker = isBuy ? trade.seller : trade.buyer;
-  const name = (group) => NAMES[group] ?? group;
+  const name = (group) => GROUP_NAMES[group] ?? group;
   const who = element('td', 'who');
   who.append(
     element('span', isBuy ? 'buy-text' : 'sell-text', `${name(taker)} ${isBuy ? 'bought' : 'sold'}`),
@@ -101,7 +98,8 @@ function tradeRow(store, trade) {
     element('td', 'time', formatClock(store.clockOfTick(trade.tick))), who,
     element('td', 'number', formatSize(trade.quantity)), element('td', 'number', formatPrice(trade.price)),
   );
-  if (taker === 'player' || maker === 'player') row.className = 'mine';
+  if (trade.big) row.classList.add('big', `big-${trade.side}`);
+  if (taker === 'player' || maker === 'player') row.classList.add('mine');
   return row;
 }
 

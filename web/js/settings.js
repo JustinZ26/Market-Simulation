@@ -19,6 +19,7 @@ export const LIMITS = {
   trades: 60,
   events: 120,
   myTrades: 500, // your own trades, drawn on the chart
+  bigTrades: 400,
 };
 
 export const RECONNECT = { firstDelayMs: 500, maxDelayMs: 5000 };
@@ -41,6 +42,29 @@ export const BOOK = {
   maxRows: 14,
   flashShare: 0.25, // a row lights up when its size changes by this part of a wall
   flashMs: 600,
+};
+
+// Circles for big trades. What counts as big is BIG_TRADE_SIZE in simulation/config.py.
+export const BIG_TRADES = {
+  smallestRadius: 5, // pixels, for a trade that is just big enough
+  largestRadius: 28,
+  ringMs: 900, // the ring around a new one
+  ringReach: 22, // pixels
+};
+
+// The big price at the top lights up when it moves unusually fast.
+export const PRICE_FLASH = {
+  windowTicks: 10, // compare with the price this long ago (1 second at 1x)
+  timesUsual: 4, // how many times the usual move it takes
+  candles: 60, // "usual" is the average of this many candles
+  pauseMs: 3000, // at least this long between two flashes
+  durationMs: 1100,
+};
+
+export const SOUND = {
+  volume: 0.35, // 0 to 1
+  whaleSizes: [100, 10000], // shares: the lightest and the heaviest thud
+  pauseMs: 250, // the same sound is not repeated faster than this
 };
 
 export const WALL_FLASH_MS = 1600; // how long a new wall of yours blinks on the chart

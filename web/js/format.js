@@ -9,6 +9,10 @@ export const formatPrice = (n) => (n == null ? '-' : cents.format(n));
 export const formatMoney = (n) => (n < 0 ? `-$${cents.format(-n)}` : `$${cents.format(n)}`);
 export const formatCompact = (n) => compact.format(n);
 
+export const GROUP_NAMES = {
+  maker: 'Market makers', retail: 'Retail', trend: 'Trend followers', informed: 'Informed', whale: 'Whales', player: 'You',
+};
+
 /** Always shows + or -, so gains and losses do not depend on color. */
 export function formatSigned(n, format = formatPrice) {
   const text = format(Math.abs(n));
