@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 
-from server.commands import parse_command
+from server.commands import parse_command, read_ref
 from server.live import Client, LiveMarket
 
 log = logging.getLogger("market")
@@ -105,9 +105,8 @@ async def send_updates(socket, live, client):
         while True:
             await client.wake.wait()
             client.wake.clear()
-            while client.errors:
-                message = client.errors.popleft()
-                await socket.send_text(json.dumps({"type": "error", "message": message}))
+            while client.answers:
+                await socket.send_text(json.dumps(client.answers.popleft()))
             if client.frame_due:
                 client.frame_due = False
                 await socket.send_text(json.dumps(live.next_message(client), separators=(",", ":")))
@@ -120,10 +119,13 @@ async def receive_commands(socket, live, client):
         message = await socket.receive()
         if message["type"] == "websocket.disconnect":
             return
+        ref = read_ref(message.get("text"))
         try:
             live.execute(parse_command(message.get("text"), live.cfg))
+            if ref is not None:
+                client.add_done(ref)
         except ValueError as error:
-            client.add_error(str(error))
+            client.add_error(str(error), ref)
         except Exception:
             log.exception("A command failed")
-            client.add_error("Something went wrong with that command. The market is still running.")
+            client.add_error("Something went wrong with that command. The market is still running.", ref)

@@ -22,6 +22,12 @@ MAX_CLOSED_PER_FRAME = 100      # a browser further behind gets a new snapshot i
 WARMUP_CHUNK_TICKS = 25         # let the web server breathe this often while warming up
 
 
+def newest_events(events, count):
+    """The newest events, plus all older trades of the player, so a page reload keeps them on the chart."""
+    old, new = events[:-count], events[-count:]
+    return [event for event in old if event["kind"] == "player"] + new
+
+
 class Client:
     """What one browser has already received."""
 
@@ -30,7 +36,7 @@ class Client:
         self.closed_sent = 0
         self.last_trade = 0
         self.last_event = 0
-        self.errors = deque(maxlen=20)
+        self.answers = deque(maxlen=20)
         self.frame_due = True
         self.wake = asyncio.Event()
 
@@ -38,8 +44,15 @@ class Client:
         self.frame_due = True
         self.wake.set()
 
-    def add_error(self, message):
-        self.errors.append(message)
+    def add_error(self, message, ref=None):
+        self._answer({"type": "error", "message": message}, ref)
+
+    def add_done(self, ref):
+        self._answer({"type": "done"}, ref)
+
+    def _answer(self, answer, ref):
+        # `ref` is the number the page gave its command, so it knows which one this is about.
+        self.answers.append(answer if ref is None else {**answer, "ref": ref})
         self.wake.set()
 
 
@@ -244,7 +257,7 @@ class LiveMarket:
             **self._shared,
             "closed": closed,
             "trades": session.trades_json(trades[-max_trades:]),
-            "events": events[-max_events:] if max_events else events,
+            "events": newest_events(events, max_events) if max_events else events,
         }
 
     def status(self):

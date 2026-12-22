@@ -35,6 +35,17 @@ def parse_command(text, cfg):
     return {"type": kind, **checker(data, cfg)}
 
 
+def read_ref(text):
+    """The number the page gave this command, or None. It works for refused commands too."""
+    if not isinstance(text, str) or len(text) > MAX_MESSAGE_CHARS:
+        return None
+    try:
+        ref = json.loads(text).get("ref")
+    except (ValueError, RecursionError, AttributeError):
+        return None
+    return ref if type(ref) is int and 0 <= ref <= MAX_ID else None
+
+
 def _reject_constant(name):
     # Python accepts NaN and Infinity in JSON, but they would poison the prices.
     raise ValueError(name)

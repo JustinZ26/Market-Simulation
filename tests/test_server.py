@@ -13,8 +13,8 @@ from starlette.websockets import WebSocketDisconnect
 from core.order import Trade
 from server.app import create_app, is_local_origin
 from server.book_view import bucket_side
-from server.commands import MAX_MESSAGE_CHARS, parse_command
-from server.live import MAX_CLOSED_PER_FRAME, Client, LiveMarket
+from server.commands import MAX_MESSAGE_CHARS, parse_command, read_ref
+from server.live import MAX_CLOSED_PER_FRAME, Client, LiveMarket, newest_events
 from server.run import reserve_port
 from server.session import START_TIME, MarketSession
 
@@ -346,6 +346,28 @@ def test_bad_input_only_bothers_the_sender():
         # The next thing the other browser hears is the result of a valid command, not an error.
         page.ws.send_json({"type": "speed", "value": 5})
         assert other.receive_json()["status"]["speed"] == 5
+
+
+def test_a_command_with_a_ref_gets_an_answer():
+    with connected() as page:
+        order = {"type": "order", "side": "buy", "orderType": "market"}
+        page.ws.send_json({**order, "quantity": 5, "ref": 1})
+        assert receive(page.ws, lambda m: m["type"] == "done") == {"type": "done", "ref": 1}
+        page.ws.send_json({**order, "quantity": 101, "ref": 2})
+        assert receive(page.ws, is_error) == {"type": "error", "message": "You cannot afford that.", "ref": 2}
+        page.ws.send_json({"type": "nonsense", "ref": 3})
+        assert receive(page.ws, is_error)["ref"] == 3
+
+
+@pytest.mark.parametrize("text", [None, "", "[1]", "{", '{"ref": true}', '{"ref": "1"}', '{"ref": -1}', "[" * 1500])
+def test_a_bad_ref_is_ignored(text):
+    assert read_ref(text) is None
+
+
+def test_a_reload_keeps_your_old_trades():
+    events = [{"id": i, "kind": "player" if i == 2 else "news"} for i in range(1, 101)]
+    assert [e["id"] for e in newest_events(events, 3)] == [2, 98, 99, 100]
+    assert newest_events(events[:2], 3) == events[:2]
 
 
 def test_an_engine_crash_is_reported_and_a_reset_recovers(caplog):
