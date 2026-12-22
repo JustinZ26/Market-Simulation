@@ -1,0 +1,188 @@
+import random
+import sys
+sys.path.insert(0, ".")
+
+import pytest
+from actors import WhaleTrader
+from core import OrderBook
+from simulation.engine import SimulationEngine
+
+
+def whale_market(**options):
+    """A small order book, one whale, and the list its events end up in."""
+    book = OrderBook(initial_price=100.0, candle_size=5)
+    book.limit_buy("a", 1000, price=99.90)
+    book.limit_sell("b", 1000, price=100.10)
+    events = []
+    whale = WhaleTrader("whale", book, emit=lambda *e: events.append(e),
+                        rng=random.Random(1), **options)
+    book.tick()
+    return book, whale, events
+
+
+def play(book, whale, ticks):
+    for _ in range(ticks):
+        book.tick()
+        whale.act()
+
+
+# ── one behaviour at a time ───────────────────────────────────────────────────
+
+def test_split_buys_everything_in_small_pieces():
+    book, whale, events = whale_market(split_parts=20, split_gap=3)
+    whale.start("split", "buy", 500)
+    play(book, whale, 200)
+
+    assert whale.inventory == 500 and whale.plans == []
+    assert max(t.quantity for t in book.trade_log) < 60
+    assert [e[0] for e in events] == ["split", "split"]     # started and finished
+
+
+def test_iceberg_hides_its_size():
+    book, whale, events = whale_market(iceberg_parts=20)
+    whale.start("iceberg", "sell", 2000, 100.05)
+    assert book.depth()["asks"][0] == (100.05, 100)
+
+    book.market_buy("x", 2000)
+    assert whale.inventory == -2000 and whale.plans == []
+    assert [e[0] for e in events] == ["iceberg", "iceberg"]
+
+
+def test_wall_stays_and_is_then_taken_away():
+    book, whale, events = whale_market(wall_life=100)
+    whale.start("wall", "sell", 5000, 101.00)
+    play(book, whale, 50)
+    assert (101.00, 5000) in book.depth()["asks"]
+    play(book, whale, 100)
+    assert (101.00, 5000) not in book.depth()["asks"]
+    assert [e[0] for e in events] == ["wall", "cancel"]
+
+
+def test_eaten_wall_gives_a_breakout_event():
+    book, whale, events = whale_market()
+    whale.start("wall", "sell", 3000, 101.00)
+    book.market_buy("x", 4000)
+    assert [e[0] for e in events] == ["wall", "breakout"]
+    assert whale.plans == []
+
+
+def test_spoof_runs_away_when_price_comes_close():
+    book, whale, events = whale_market()
+    whale.start("spoof", "sell", 5000, 101.00)
+    play(book, whale, 5)
+    assert (101.00, 5000) in book.depth()["asks"]
+
+    book.market_buy("x", 1000)                  # the asks below the fake wall are gone
+    book.limit_buy("a", 10, price=100.95)       # and buyers come close
+    play(book, whale, 1)
+    assert (101.00, 5000) not in book.depth()["asks"]
+    assert [e[0] for e in events] == ["spoof", "cancel"]
+    assert whale.inventory == 0
+
+
+def test_spoof_is_cancelled_when_its_time_ends():
+    book, whale, events = whale_market(spoof_life=20)
+    whale.start("spoof", "buy", 5000, 99.00)
+    play(book, whale, 50)
+    assert book.orders_of("whale") == []
+    assert events[-1][0] == "cancel"
+
+
+def test_market_order_takes_what_is_there():
+    book, whale, events = whale_market()
+    whale.start("market", "buy", 1500)
+    assert whale.inventory == 1000              # the book had no more
+    assert book.orders_of("whale") == []        # and nothing is left waiting
+    assert events[0][0] == "market"
+
+
+def test_whale_with_enough_shares_stops_buying():
+    book, whale, _ = whale_market(every={"split": 1}, max_position=500, order_size=300, split_parts=5)
+    whale.start("split", "buy", 600)
+    book.limit_sell("c", 100_000, price=100.10)
+    highest = 0
+    for _ in range(3000):
+        play(book, whale, 1)
+        highest = max(highest, whale.inventory)
+    assert highest < 500 + 2 * 600      # may finish what was started, not go on forever
+
+
+# ── the buttons (through the engine) ──────────────────────────────────────────
+
+@pytest.fixture
+def engine():
+    e = SimulationEngine(seed=5, mode="wild")
+    e.run(200)
+    return e
+
+
+@pytest.mark.parametrize("kind, side, size, price", [
+    ("wall", "up", 1000, 105.0),            # bad side
+    ("wall", "sell", 0, 105.0),             # no size
+    ("wall", "sell", -5, 105.0),
+    ("wall", "sell", 20_001, 105.0),        # too big
+    ("wall", "sell", 10.5, 105.0),          # half shares do not exist
+    ("wall", "sell", 1000, None),           # price is needed
+    ("wall", "sell", 1000, 50.0),           # would trade immediately
+    ("spoof", "buy", 1000, 150.0),
+    ("iceberg", "buy", 1000, 150.0),
+    ("wall", "sell", 1000, float("nan")),
+    ("dance", "sell", 1000, 105.0),
+])
+def test_impossible_whale_commands_are_refused(engine, kind, side, size, price):
+    orders = len(engine.book._orders)
+    with pytest.raises(ValueError):
+        engine.whale_action(kind, side, size, price)
+    assert len(engine.book._orders) == orders
+
+
+@pytest.mark.parametrize("kind", ["wall", "spoof", "market", "iceberg", "split"])
+@pytest.mark.parametrize("side", ["buy", "sell"])
+def test_every_whale_button_works(engine, kind, side):
+    last_id = engine.events_since(0)[-1]["id"] if engine.events_since(0) else 0
+    price = round(engine.book.mid_price * (0.97 if side == "buy" else 1.03), 2)
+    engine.whale_action(kind, side, 2000, price)
+    event = engine.events_since(last_id)[0]
+    assert (event["kind"], event["side"]) == (kind, side)
+    engine.run(500)
+
+
+def test_buying_through_your_own_sell_wall_eats_it(engine):
+    """The buttons belong to two whales, so this is a real trade and not a cancel."""
+    last_id = max((e["id"] for e in engine.events_since(0)), default=0)
+    engine.whale_action("wall", "sell", 500, round(engine.book.best_ask + 0.05, 2))
+    engine.whale_action("market", "buy", 5000)
+    assert "breakout" in [e["kind"] for e in engine.events_since(last_id)]
+
+
+def test_big_market_buy_moves_the_price_up():
+    """Same seed with and without the whale: a jump at once, and a part of it stays."""
+    left_over = []
+    for seed in range(1, 7):
+        quiet, pushed = (SimulationEngine(seed=seed, mode="wild") for _ in range(2))
+        quiet.run(500); pushed.run(500)
+        pushed.whale_action("market", "buy", 5000)
+        assert pushed.book.last_price > quiet.book.last_price * 1.003
+        quiet.run(10); pushed.run(10)
+        left_over.append(pushed.book.last_price / quiet.book.last_price - 1)
+    assert sum(left_over) / len(left_over) > 0.002
+
+
+def test_sell_wall_holds_the_price_back():
+    """Same seed and same good news, with and without a wall. Averaged, one run proves little."""
+    def average_price(seed, wall):
+        e = SimulationEngine(seed=seed, mode="wild")
+        e.run(500)
+        if wall:
+            e.whale_action("wall", "sell", 15_000, round(e.book.mid_price * 1.003, 2))
+        e.trigger_news("good")
+        total = 0
+        for _ in range(300):
+            e.step()
+            total += e.book.last_price
+        return total / 300
+
+    seeds = range(1, 7)
+    free = sum(average_price(s, False) for s in seeds)
+    blocked = sum(average_price(s, True) for s in seeds)
+    assert blocked < free

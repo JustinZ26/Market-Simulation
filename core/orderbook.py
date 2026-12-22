@@ -1,310 +1,310 @@
-import heapq
-from dataclasses import dataclass, field
+from bisect import bisect_left, insort
+from collections import OrderedDict
 from typing import Optional
+
+from core.candles import Candle, OHLCTracker, trim
 from core.order import Order, Trade, Side, OrderType
 
 
-# ---------------------------------------------------------------------------
-# OHLC Candle
-# ---------------------------------------------------------------------------
+class PriceLevel:
+    """All orders waiting at one price. The oldest order is first in line."""
+    __slots__ = ("orders", "visible")
 
-@dataclass
-class Candle:
-    """Represents one OHLC candle for a given tick window."""
-    open: float
-    high: float
-    low: float
-    close: float
-    volume: int
-    tick: int  # which tick this candle started on
-
-    def __repr__(self):
-        return (
-            f"Candle(tick={self.tick} | O={self.open:.2f} H={self.high:.2f} "
-            f"L={self.low:.2f} C={self.close:.2f} vol={self.volume})"
-        )
+    def __init__(self):
+        self.orders: OrderedDict[int, Order] = OrderedDict()
+        self.visible = 0    # total size others can see, kept up to date
 
 
-class OHLCTracker:
-    """
-    Tracks price history and builds OHLC candles.
-    candle_size = how many ticks make up one candle.
-    """
+class BookSide:
+    """The waiting buy orders, or the waiting sell orders."""
 
-    def __init__(self, candle_size: int = 10):
-        self.candle_size = candle_size
-        self.candles: list[Candle] = []
-        self.price_history: list[float] = []  # every single trade price
-
-        # current candle state
-        self._open: Optional[float] = None
-        self._high: Optional[float] = None
-        self._low: Optional[float] = None
-        self._close: Optional[float] = None
-        self._volume: int = 0
-        self._candle_start_tick: int = 0
-
-    def record_trade(self, price: float, quantity: int, current_tick: int):
-        """Call this every time a trade executes."""
-        self.price_history.append(price)
-
-        # start a new candle if needed
-        if self._open is None:
-            self._open = price
-            self._high = price
-            self._low = price
-            self._candle_start_tick = current_tick
-
-        self._high = max(self._high, price)
-        self._low = min(self._low, price)
-        self._close = price
-        self._volume += quantity
-
-        # close the candle when the window is complete
-        if (current_tick - self._candle_start_tick + 1) >= self.candle_size:
-            self._close_candle()
-
-    def _close_candle(self):
-        candle = Candle(
-            open=self._open,
-            high=self._high,
-            low=self._low,
-            close=self._close,
-            volume=self._volume,
-            tick=self._candle_start_tick,
-        )
-        self.candles.append(candle)
-
-        # reset for next candle
-        self._open = None
-        self._high = None
-        self._low = None
-        self._close = None
-        self._volume = 0
+    def __init__(self, side: Side):
+        self.side = side
+        self.levels: dict[float, PriceLevel] = {}
+        self.prices: list[float] = []   # sorted low to high, only prices with orders
 
     @property
-    def last_price(self) -> Optional[float]:
-        if self.price_history:
-            return self.price_history[-1]
-        return None
+    def best(self) -> Optional[float]:
+        if not self.prices:
+            return None
+        return self.prices[-1] if self.side is Side.BID else self.prices[0]
 
+    def add(self, order: Order):
+        level = self.levels.get(order.price)
+        if level is None:
+            level = self.levels[order.price] = PriceLevel()
+            insort(self.prices, order.price)
+        level.orders[order.id] = order
+        level.visible += order.visible
 
-# ---------------------------------------------------------------------------
-# OrderBook
-# ---------------------------------------------------------------------------
+    def remove(self, order: Order):
+        level = self.levels[order.price]
+        del level.orders[order.id]
+        level.visible -= order.visible
+        if not level.orders:
+            del self.levels[order.price]
+            del self.prices[bisect_left(self.prices, order.price)]
+
+    def depth(self) -> list[tuple[float, int]]:
+        prices = reversed(self.prices) if self.side is Side.BID else self.prices
+        return [(p, self.levels[p].visible) for p in prices]
+
 
 class OrderBook:
     """
     Core matching engine.
 
-    Bids  → max-heap  (negate price so heapq, which is a min-heap, gives us
-                        the highest bid first)
-    Asks  → min-heap  (lowest ask first — natural min-heap behaviour)
-
-    Each heap entry: (price, timestamp, order)
-    Ties in price are broken by timestamp (earlier order wins).
+    Best price goes first. At the same price, the oldest order goes first.
+    The book knows nothing about how traders think. It only tells the owner
+    of an order when that order was (partly) filled, see register().
     """
 
-    def __init__(self, initial_price: float = 100.0, candle_size: int = 10):
-        # (negated_price, timestamp, order) — max-heap via negation
-        self._bids: list[tuple] = []
-        # (price, timestamp, order) — min-heap
-        self._asks: list[tuple] = []
+    def __init__(self, initial_price: float = 100.0, candle_size: int = 10,
+                 max_trades: int = 20_000, max_prices: int = 5_000,
+                 max_candles: int = 100_000):
+        self._bids = BookSide(Side.BID)
+        self._asks = BookSide(Side.ASK)
+        self._orders: dict[int, Order] = {}                 # every waiting order by id
+        self._by_actor: dict[str, dict[int, Order]] = {}    # the same orders per owner
+        self._expiring: dict[int, list[int]] = {}           # tick -> order ids that end there
+        self._owners: dict[str, object] = {}
 
-        self.trade_log: list[Trade] = []
-        self.ohlc = OHLCTracker(candle_size=candle_size)
+        self.max_trades = max_trades
+        self.trade_log: list[Trade] = []    # newest trades only, see trades_since()
+        self.trade_count = 0                # all trades ever, also the last trade id
+        self.ohlc = OHLCTracker(candle_size, initial_price, max_candles, max_prices)
         self.current_tick: int = 0
+        self._tick_open = False
         self._last_price: float = initial_price
-        self._seq: int = 0          # unique sequence counter — breaks heap ties
+        self._next_order_id = 1
 
     # ------------------------------------------------------------------
     # Public helpers
     # ------------------------------------------------------------------
 
     @property
+    def last_price(self) -> float:
+        """Price of the newest trade (the start price before the first trade)."""
+        return self._last_price
+
+    @property
     def best_bid(self) -> Optional[float]:
         """Highest price any buyer is willing to pay."""
-        if self._bids:
-            return -self._bids[0][0]   # un-negate
-        return None
+        return self._bids.best
 
     @property
     def best_ask(self) -> Optional[float]:
         """Lowest price any seller is willing to accept."""
-        if self._asks:
-            return self._asks[0][0]
-        return None
+        return self._asks.best
 
     @property
     def mid_price(self) -> float:
         """Middle of the spread. Falls back to last trade price."""
-        if self.best_bid and self.best_ask:
-            return (self.best_bid + self.best_ask) / 2
+        bid, ask = self._bids.best, self._asks.best
+        if bid is not None and ask is not None:
+            return (bid + ask) / 2
         return self._last_price
 
     @property
     def spread(self) -> Optional[float]:
-        if self.best_bid and self.best_ask:
-            return self.best_ask - self.best_bid
+        bid, ask = self._bids.best, self._asks.best
+        if bid is not None and ask is not None:
+            return ask - bid
         return None
 
-    def tick(self):
-        """Advance the simulation clock by one tick."""
-        self.current_tick += 1
+    def depth(self) -> dict:
+        """Visible shares per price, best price first. Hidden iceberg size is not included."""
+        return {"bids": self._bids.depth(), "asks": self._asks.depth()}
+
+    def level_orders(self, side: Side, price: float) -> list[Order]:
+        """The orders waiting at one price, first in line first."""
+        level = self._side(side).levels.get(price)
+        return list(level.orders.values()) if level else []
+
+    def get_order(self, order_id: int) -> Optional[Order]:
+        """A waiting order, or None if it was filled, cancelled or expired."""
+        return self._orders.get(order_id)
+
+    def orders_of(self, actor_id: str) -> list[Order]:
+        """All waiting orders of one actor, oldest first."""
+        return list(self._by_actor.get(actor_id, {}).values())
+
+    def trades_since(self, trade_id: int) -> list[Trade]:
+        """Trades newer than trade_id, oldest first (as far back as the log goes)."""
+        new = self.trade_count - trade_id
+        if new <= 0:
+            return []
+        return self.trade_log[-new:]
+
+    def register(self, actor_id: str, owner):
+        """owner.on_fill(order, price, quantity) is called for every fill of this actor."""
+        self._owners[actor_id] = owner
 
     # ------------------------------------------------------------------
-    # Order entry — the four public actions actors will call
+    # Clock
+    # ------------------------------------------------------------------
+
+    def tick(self):
+        """Start the next tick: remove expired orders and open a candle if needed."""
+        if self._tick_open:
+            self.end_tick()
+        self.current_tick += 1
+        self._tick_open = True
+        for order_id in self._expiring.pop(self.current_tick, ()):
+            self.cancel(order_id)
+        self.ohlc.begin_tick(self.current_tick)
+
+    def end_tick(self):
+        """Finish the tick. This closes the candle when its window is complete."""
+        if self._tick_open:
+            self._tick_open = False
+            self.ohlc.end_tick(self.current_tick)
+
+    # ------------------------------------------------------------------
+    # Order entry
     # ------------------------------------------------------------------
 
     def market_buy(self, actor_id: str, quantity: int) -> list[Trade]:
         """Buy immediately at the best available ask price(s)."""
-        order = Order(
-            actor_id=actor_id,
-            side=Side.BID,
-            order_type=OrderType.MARKET,
-            quantity=quantity,
-            timestamp=self.current_tick,
-        )
-        return self._fill_market_order(order)
+        return self.place_market(actor_id, Side.BID, quantity)
 
     def market_sell(self, actor_id: str, quantity: int) -> list[Trade]:
         """Sell immediately at the best available bid price(s)."""
-        order = Order(
-            actor_id=actor_id,
-            side=Side.ASK,
-            order_type=OrderType.MARKET,
-            quantity=quantity,
-            timestamp=self.current_tick,
-        )
-        return self._fill_market_order(order)
+        return self.place_market(actor_id, Side.ASK, quantity)
 
-    def limit_buy(self, actor_id: str, quantity: int, price: float) -> list[Trade]:
-        """
-        Place a buy limit order.
-        Matches immediately against cheaper asks first;
-        remainder rests in the book.
-        """
-        order = Order(
-            actor_id=actor_id,
-            side=Side.BID,
-            order_type=OrderType.LIMIT,
-            quantity=quantity,
-            price=price,
-            timestamp=self.current_tick,
-        )
-        return self._process_limit_order(order)
+    def limit_buy(self, actor_id: str, quantity: int, price: float, **options) -> list[Trade]:
+        """Buy at `price` or cheaper. What is not filled now waits in the book."""
+        return self.place_limit(actor_id, Side.BID, quantity, price, **options)[1]
 
-    def limit_sell(self, actor_id: str, quantity: int, price: float) -> list[Trade]:
+    def limit_sell(self, actor_id: str, quantity: int, price: float, **options) -> list[Trade]:
+        """Sell at `price` or higher. What is not filled now waits in the book."""
+        return self.place_limit(actor_id, Side.ASK, quantity, price, **options)[1]
+
+    def place_market(self, actor_id: str, side: Side, quantity: int) -> list[Trade]:
+        """Fill what is possible right now. The rest is dropped, never left waiting."""
+        self._check_quantity(quantity)
+        order = Order(actor_id, side, OrderType.MARKET, quantity,
+                      timestamp=self.current_tick, id=self._new_id())
+        return self._match(order)
+
+    def place_limit(self, actor_id: str, side: Side, quantity: int, price: float,
+                    life: Optional[int] = None,
+                    display: Optional[int] = None) -> tuple[Order, list[Trade]]:
         """
-        Place a sell limit order.
-        Matches immediately against higher bids first;
-        remainder rests in the book.
+        life    : ticks until the order expires, None = waits until cancelled
+        display : makes it an iceberg, only this many shares are shown at a time
+        Returns the order (look at .quantity for what is left) and its instant trades.
         """
-        order = Order(
-            actor_id=actor_id,
-            side=Side.ASK,
-            order_type=OrderType.LIMIT,
-            quantity=quantity,
-            price=price,
-            timestamp=self.current_tick,
-        )
-        return self._process_limit_order(order)
+        self._check_quantity(quantity)
+        price = round(price, 2)
+        if not price > 0:
+            raise ValueError("The price must be above zero.")
+        if display is not None:
+            self._check_quantity(display)
+
+        order = Order(actor_id, side, OrderType.LIMIT, quantity, price,
+                      timestamp=self.current_tick, id=self._new_id(), display=display)
+        trades = self._match(order)
+        if order.quantity > 0:
+            order.visible = self._slice(order)
+            self._side(side).add(order)
+            self._orders[order.id] = order
+            self._by_actor.setdefault(actor_id, {})[order.id] = order
+            if life is not None:
+                order.expires_at = self.current_tick + max(1, life)
+                self._expiring.setdefault(order.expires_at, []).append(order.id)
+        return order, trades
+
+    def cancel(self, order_id: int) -> bool:
+        """Remove a waiting order. Returns False if it is already gone."""
+        order = self._orders.pop(order_id, None)
+        if order is None:
+            return False
+        del self._by_actor[order.actor_id][order_id]
+        self._side(order.side).remove(order)
+        return True
+
+    def cancel_all(self, actor_id: str) -> int:
+        """Remove all waiting orders of one actor. Returns how many there were."""
+        orders = self.orders_of(actor_id)
+        for order in orders:
+            self.cancel(order.id)
+        return len(orders)
 
     # ------------------------------------------------------------------
     # Internal matching logic
     # ------------------------------------------------------------------
 
-    def _fill_market_order(self, order: Order) -> list[Trade]:
+    def _match(self, order: Order) -> list[Trade]:
+        """Trade an incoming order against the other side until it is done or too expensive."""
         trades = []
-        remaining = order.quantity
+        buying = order.side is Side.BID
+        other = self._asks if buying else self._bids
+        limited = order.order_type is OrderType.LIMIT
 
-        if order.side == Side.BID:
-            # buying → eat the asks
-            while remaining > 0 and self._asks:
-                ask_price, ask_ts, ask_order = self._asks[0]
-                fill_qty = min(remaining, ask_order.quantity)
-                trade = self._record_trade(order.actor_id, ask_order.actor_id,
-                                           ask_price, fill_qty)
-                trades.append(trade)
-                remaining -= fill_qty
-                ask_order.quantity -= fill_qty
-                if ask_order.quantity == 0:
-                    heapq.heappop(self._asks)
+        while order.quantity > 0 and other.prices:
+            price = other.best
+            if limited and (price > order.price if buying else price < order.price):
+                break
+            level = other.levels[price]
+            resting = next(iter(level.orders.values()))
 
-        else:
-            # selling → eat the bids
-            while remaining > 0 and self._bids:
-                neg_price, bid_ts, bid_order = self._bids[0]
-                bid_price = -neg_price
-                fill_qty = min(remaining, bid_order.quantity)
-                trade = self._record_trade(bid_order.actor_id, order.actor_id,
-                                           bid_price, fill_qty)
-                trades.append(trade)
-                remaining -= fill_qty
-                bid_order.quantity -= fill_qty
-                if bid_order.quantity == 0:
-                    heapq.heappop(self._bids)
+            if resting.actor_id == order.actor_id:
+                # nobody may trade with themselves, so the older order is removed
+                self.cancel(resting.id)
+                continue
 
+            quantity = min(order.quantity, resting.visible)
+            order.quantity -= quantity
+            resting.quantity -= quantity
+            resting.visible -= quantity
+            level.visible -= quantity
+
+            if resting.quantity == 0:
+                self.cancel(resting.id)
+            elif resting.visible == 0:
+                # iceberg: show the next slice, but it has to queue again at the back
+                resting.visible = self._slice(resting)
+                level.visible += resting.visible
+                level.orders.move_to_end(resting.id)
+
+            trades.append(self._record_trade(order, resting, price, quantity))
         return trades
 
-    def _process_limit_order(self, order: Order) -> list[Trade]:
-        trades = []
-        remaining = order.quantity
-
-        if order.side == Side.BID:
-            # try to match against asks that are <= our limit price
-            while remaining > 0 and self._asks:
-                ask_price, ask_ts, ask_order = self._asks[0]
-                if ask_price > order.price:
-                    break  # no match possible
-                fill_qty = min(remaining, ask_order.quantity)
-                trade = self._record_trade(order.actor_id, ask_order.actor_id,
-                                           ask_price, fill_qty)
-                trades.append(trade)
-                remaining -= fill_qty
-                ask_order.quantity -= fill_qty
-                if ask_order.quantity == 0:
-                    heapq.heappop(self._asks)
-            if remaining > 0:
-                order.quantity = remaining
-                heapq.heappush(self._bids, (-order.price, self._seq, order))
-                self._seq += 1
-
-        else:  # ASK
-            # try to match against bids that are >= our limit price
-            while remaining > 0 and self._bids:
-                neg_price, bid_ts, bid_order = self._bids[0]
-                bid_price = -neg_price
-                if bid_price < order.price:
-                    break
-                fill_qty = min(remaining, bid_order.quantity)
-                trade = self._record_trade(bid_order.actor_id, order.actor_id,
-                                           bid_price, fill_qty)
-                trades.append(trade)
-                remaining -= fill_qty
-                bid_order.quantity -= fill_qty
-                if bid_order.quantity == 0:
-                    heapq.heappop(self._bids)
-            if remaining > 0:
-                order.quantity = remaining
-                heapq.heappush(self._asks, (order.price, self._seq, order))
-                self._seq += 1
-
-        return trades
-
-    def _record_trade(self, buyer_id: str, seller_id: str,
-                      price: float, quantity: int) -> Trade:
-        trade = Trade(
-            buyer_id=buyer_id,
-            seller_id=seller_id,
-            price=price,
-            quantity=quantity,
-            timestamp=self.current_tick,
-        )
+    def _record_trade(self, taker: Order, maker: Order, price: float, quantity: int) -> Trade:
+        buyer, seller = (taker, maker) if taker.side is Side.BID else (maker, taker)
+        # an order placed between two ticks (market paused) belongs to the next tick
+        tick = self.current_tick if self._tick_open else self.current_tick + 1
+        self.trade_count += 1
+        trade = Trade(buyer.actor_id, seller.actor_id, price, quantity, tick,
+                      self.trade_count, "buy" if buyer is taker else "sell")
         self.trade_log.append(trade)
-        self.ohlc.record_trade(price, quantity, self.current_tick)
+        trim(self.trade_log, self.max_trades)
         self._last_price = price
+        self.ohlc.record_trade(price, quantity, tick)
+
+        # tell both owners, so their cash and shares are right immediately
+        for order in (taker, maker):
+            owner = self._owners.get(order.actor_id)
+            if owner is not None:
+                owner.on_fill(order, price, quantity)
         return trade
+
+    def _side(self, side: Side) -> BookSide:
+        return self._bids if side is Side.BID else self._asks
+
+    def _new_id(self) -> int:
+        self._next_order_id += 1
+        return self._next_order_id - 1
+
+    @staticmethod
+    def _slice(order: Order) -> int:
+        return min(order.quantity, order.display) if order.display else order.quantity
+
+    @staticmethod
+    def _check_quantity(quantity: int):
+        if not quantity > 0:
+            raise ValueError("The quantity must be above zero.")
 
     # ------------------------------------------------------------------
     # Debug / display
@@ -320,7 +320,7 @@ class OrderBook:
         print(f"  Mid Price: {self.mid_price:.2f}")
         print(f"  Spread   : {self.spread}")
         print(f"  Last Price: {self._last_price:.2f}")
-        print(f"  Trades so far: {len(self.trade_log)}")
+        print(f"  Trades so far: {self.trade_count}")
         if self.ohlc.candles:
             print(f"  Last Candle: {self.ohlc.candles[-1]}")
         print(f"{'='*45}\n")
