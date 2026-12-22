@@ -41,6 +41,7 @@ trading_sim/
 ├── requirements.txt        # What you need to run it
 ├── requirements-dev.txt    # The above, plus pytest for the tests
 ├── CLAUDE.md               # Instructions for Claude Code
+├── LICENSE                 # MIT
 └── README.MD
 ```
 
@@ -285,3 +286,9 @@ Change these values in `config.py` and observe what happens:
 - Set `NUM_MARKET_MAKERS = 0` → no liquidity, watch the spread explode
 - Set `RANDOM_SEED = None` → different market every run
 - Set `SIM_TICKS = 20_000` → longer run, trends have more time to develop
+
+---
+
+## License
+
+[MIT](LICENSE)

@@ -12,7 +12,7 @@ Goals, in priority order:
 2. Learn how individual traders, especially whales, can move the whole market.
 3. Later: a simple paper-trading game against the bots.
 
-The market should behave like a real one. It is also a portfolio project, so the user must be able to explain it in an interview.
+The market should behave like a real one. This is mostly a fun project, but make sure the user understands how it works and can explain it in their own words.
 
 The full roadmap is in `docs/PLAN.md`. Read it before starting a step.
 
