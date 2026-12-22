@@ -14,7 +14,7 @@ Goals, in priority order:
 
 The market should behave like a real one. This is mostly a fun project, but make sure the user understands how it works and can explain it in their own words.
 
-The full roadmap is in `docs/PLAN.md`. Read it before starting a step.
+The full roadmap is in `docs/PLAN.md`. How the parts talk to each other is in `docs/ARCHITECTURE.md`. Read it before starting a step.
 
 ## Commands
 
