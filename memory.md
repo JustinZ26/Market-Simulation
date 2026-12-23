@@ -7,7 +7,7 @@ Notes for the next session: what is open, what we know, and what was decided. Wr
 - [PR 1](https://github.com/JustinZ26/trading_sim/pull/1) (plan steps 2 to 9 and the whale fix) is merged into `main`.
 - The whale limit (branch `whale-limit`): each button whale can have at most 200,000 shares (`WHALE_BUTTON_MAX_POSITION`), open orders included. This fixed the price that stayed wrong after extreme whale selling. If you read this on `main`, it is merged.
 - **Next step: "trading fixes" below.** The user has seen the plan and agrees with the idea, but has not said "build it" yet. Ask for a short yes, then start from an updated `main` on a new branch `trading-fixes`.
-- A second independent review said "ready to merge" and found the open points below. None of them is critical.
+- Independent reviews of both pull requests said "ready to merge". The open points are below. None of them is critical.
 
 ## To fix
 
@@ -33,6 +33,10 @@ Both are needed: with only the first, the price still doubled on 2 of 3 seeds. W
 **Losing shorts are never closed by force.** Confirmed: a full short and nonstop maximum whale buys took the account from $10,000 to about -$4,000. Plan: add it to "Known limits" in `docs/PLAN.md`.
 
 **Wrong example in `docs/ARCHITECTURE.md`:** the sample `error` text is not a message the code really sends.
+
+**Two small notes from the review of the whale limit:**
+- The refusal says "Wait until it has traded some back" (`_check_whale_limit` in `simulation/engine.py`). If waiting walls or icebergs use up the limit, room comes back when they end, not through trading back.
+- No test covers a running order that has partly traded. The code is right, but add one: start a split order, run it halfway, then check that `committed(side)` is still the full size.
 
 ### 2. Margin call (suggested step after that, not approved)
 

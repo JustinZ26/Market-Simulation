@@ -31,7 +31,7 @@ Steps 2 to 7 were built together, and are reviewed at the end.
 ## Known limits
 
 - In a wild market, strong news breaks a 5,000 wall within seconds. The wall slows the price but does not hold it.
-- A whale's effect on the price does not last. Informed traders push the price back, and after 30 seconds of rest the button whales slowly trade back to zero. After very many clicks in one direction the price can fall by more than half or double first, and it takes about 8 minutes at 1x speed to get back within 3% of the true value.
+- A whale's effect on the price does not last. Informed traders push the price back, and after 30 seconds of rest the button whales slowly trade back to zero. After very many clicks in one direction the price can fall by more than half or double first, and it usually takes about 8 minutes at 1x speed to get back within 3% of the true value.
 - The wild market moves much more per minute than real Bitcoin. This is on purpose, so there is something to watch. See the [realism report](realism/README.md).
 - Everyone who opens the page shares one market. Hosting it online would need one market per visitor.
 
