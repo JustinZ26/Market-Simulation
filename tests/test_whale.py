@@ -203,3 +203,44 @@ def test_sell_wall_holds_the_price_back():
     free = sum(average_price(s, False) for s in seeds)
     blocked = sum(average_price(s, True) for s in seeds)
     assert blocked < free
+
+
+# ── the limit of the button whales ────────────────────────────────────────────
+
+def test_whale_limit_counts_running_orders(engine):
+    limit, biggest = engine.config.WHALE_BUTTON_MAX_POSITION, engine.config.WHALE_MAX_SIZE
+    for _ in range(limit // biggest):
+        engine.whale_action("split", "sell", biggest)       # nothing has traded yet
+    events = len(engine.events_since(0))
+    far_away = round(engine.book.mid_price * 1.05, 2)
+    for kind in ("wall", "spoof", "market", "iceberg", "split"):
+        with pytest.raises(ValueError, match="selling whale can have at most"):
+            engine.whale_action(kind, "sell", 1, far_away)
+    assert len(engine.events_since(0)) == events            # a refused click does nothing
+    engine.whale_action("split", "buy", biggest)            # the buying whale has its own limit
+
+
+@pytest.mark.parametrize("side", ["buy", "sell"])
+def test_whale_limit_has_room_again_after_trading_back(engine, side):
+    engine.config.WHALE_BUTTON_MAX_POSITION = 1000
+    engine.whale_action("market", side, 900)
+    with pytest.raises(ValueError, match="Choose 100 or less"):
+        engine.whale_action("market", side, 500)
+    engine.run(engine.config.WHALE_REST_TICKS + 300)        # rest, then trade back 2 shares per tick
+    engine.whale_action("market", side, 500)
+
+
+def test_price_recovers_after_as_much_selling_as_possible():
+    """Without the limit, 60 of these orders left the price more than 60% too high."""
+    e = SimulationEngine(seed=1, mode="wild")
+    e.run(500)
+    refused = 0
+    for _ in range(60):
+        try:
+            e.whale_action("split", "sell", e.config.WHALE_MAX_SIZE)
+        except ValueError:
+            refused += 1
+        e.run(12)
+    assert refused > 0
+    e.run(6000)
+    assert abs(e.book.last_price / e.true_value - 1) < 0.05

@@ -206,6 +206,7 @@ def test_memory_stays_bounded():
 @pytest.mark.parametrize("side", ["buy", "sell"])
 def test_market_survives_a_crazy_whale(side):
     engine = SimulationEngine(seed=1, mode="wild")
+    engine.config.WHALE_BUTTON_MAX_POSITION = 10**9     # no limit: the engine must cope with anything
     engine.run(10)
     for _ in range(30):
         engine.whale_action("market", side, cfg.WHALE_MAX_SIZE)
