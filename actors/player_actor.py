@@ -90,7 +90,8 @@ class PlayerActor(BaseActor):
                 own[order.price] = own.get(order.price, 0) + order.visible
         levels = [(price, size - own.get(price, 0)) for price, size in levels if size > own.get(price, 0)]
         if not levels:
-            raise ValueError("There is nobody to trade with right now.")
+            raise ValueError("There is nobody to trade with close enough to the price. "
+                             "If the market is paused, press play first.")
         left, total = quantity, 0.0
         for price, size in levels:
             part = min(left, size)

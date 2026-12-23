@@ -46,7 +46,7 @@ engine.player_close()              # cancels waiting orders on the closing side,
 engine.player_state()              # dict, see "player" in section 2
 ```
 
-A market buy pays at most `MAX_PRICE_DISTANCE` (10%) above the last price and a market sell accepts at most that much below it. The rest is dropped. A better price is always accepted, however far away. `engine.book.mid_price` ignores quotes further away than that and then uses the last price. Limit orders far away are allowed.
+Every trade is inside `engine.book.lowest_price` to `highest_price`: `MAX_PRICE_DISTANCE` (10%) around the price at the start of the tick. The range is set when a tick ends and does not change before the next one ends, so it stays the same while the market is paused. A market order drops what it cannot trade inside the range. A buy limit above the range or a sell limit below it raises `ValueError`, so actors must use the `BaseActor` wrappers, which move the price to the edge instead. Orders far away on the harmless side (buy low, sell high) are allowed. `engine.book.mid_price` ignores quotes outside the range and then uses the last price.
 
 Commands raise `ValueError` with a short, user-friendly message when the input is not allowed.
 

@@ -247,3 +247,24 @@ def test_a_partial_close_says_why():
     assert player.inventory == 47
     assert "wanted" not in events[0][-1]
     assert events[-1][-1].startswith("You sold 3 at 99.00 (wanted 50")
+
+
+@pytest.mark.parametrize("side, back, wall", [("buy", "sell", 1.0), ("sell", "buy", 9.0)])
+def test_no_free_money_from_an_empty_book(side, back, wall):
+    """Paused: empty one side with whale clicks, place a wall at a silly price, trade with it."""
+    engine = SimulationEngine(seed=1, mode="wild")
+    engine.run(300)
+    price = wall if back == "sell" else round(engine.book.last_price * wall, 2)
+    for _ in range(9):
+        try:
+            engine.whale_action("market", back, 20_000)
+        except ValueError:
+            break
+    with pytest.raises(ValueError):
+        engine.whale_action("wall", back, 20_000, price)
+    try:
+        engine.player_order(side, "market", 80)
+    except ValueError:
+        pass
+    engine.run(100)
+    assert engine.player_state()["equity"] < 13_000

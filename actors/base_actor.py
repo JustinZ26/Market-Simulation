@@ -103,7 +103,7 @@ class BaseActor(ABC):
         return self.orderbook.market_sell(self.actor_id, quantity) if quantity > 0 else []
 
     def _buy_limit(self, quantity: int, price: float, life: Optional[int] = None):
-        price = self._to_cents(price)
+        price = min(self._to_cents(price), self.orderbook.highest_price)
         quantity = self._affordable(quantity, price)
         if quantity <= 0:
             return []
@@ -113,7 +113,8 @@ class BaseActor(ABC):
         quantity = self._sellable(quantity)
         if quantity <= 0:
             return []
-        return self.orderbook.limit_sell(self.actor_id, quantity, self._to_cents(price), life=life)
+        price = max(self._to_cents(price), self.orderbook.lowest_price)
+        return self.orderbook.limit_sell(self.actor_id, quantity, price, life=life)
 
     def _affordable(self, quantity: int, price: float) -> int:
         return quantity if self._allow_debt else min(quantity, int(self.free_cash() / price))

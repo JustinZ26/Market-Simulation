@@ -335,10 +335,48 @@ def test_market_order_stops_at_the_distance_limit():
     assert [t.price for t in book.market_sell("s", 30)] == [90.0]
 
 
-def test_limit_order_may_still_trade_far_away():
+def test_no_climbing_step_by_step_while_paused():
     book = protected_book()
-    book.limit_sell("s", 10, price=150.0)
-    assert [t.price for t in book.limit_buy("b", 10, price=150.0)] == [150.0]
+    for price in (105.0, 110.0, 115.0, 121.0):
+        book.limit_sell("s", 10, price=price)
+    trades = [t.price for _ in range(4) for t in book.market_buy("b", 10)]
+    assert trades == [105.0, 110.0]
+    book.tick()                                 # still the same moment: paused trades belong to this tick
+    assert book.market_buy("b", 10) == []
+    book.end_tick()
+    book.tick()
+    assert [t.price for t in book.market_buy("b", 20)] == [115.0, 121.0]
+
+
+def test_limit_orders_cannot_trade_outside_the_range():
+    book = protected_book()
+    book.limit_sell("s", 10, price=105.0)
+    for order in (book.limit_buy, book.limit_sell):
+        with pytest.raises(ValueError, match="right now"):
+            order("b", 10, price=110.01 if order == book.limit_buy else 89.99)
+    assert book.trade_count == 0
+    book.limit_buy("b", 5, price=110.0)
+    book.limit_buy("b", 10, price=1.0)          # waiting far away on the harmless side is fine
+    book.limit_sell("s", 10, price=900.0)
+    assert book.trade_count == 1
+
+
+def test_an_unwanted_cheap_offer_does_not_block_buying():
+    """The last trade is at 110, but then somebody offers 91 and nobody takes it before the tick ends."""
+    book = protected_book()
+    book.tick()
+    book.limit_sell("s", 1, price=110.0)
+    book.market_buy("b", 1)
+    book.limit_sell("s", 10, price=91.0)
+    book.end_tick()
+    assert book.lowest_price <= 91.0
+    assert [t.price for t in book.market_buy("b", 1)] == [91.0]
+
+
+def test_a_tiny_price_can_still_move():
+    book = OrderBook(initial_price=0.01, candle_size=5, max_distance=0.10)
+    book.limit_sell("s", 1, price=0.02)
+    assert [t.price for t in book.market_buy("b", 1)] == [0.02]
 
 
 def test_mid_price_ignores_absurd_quotes():

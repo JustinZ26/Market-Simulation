@@ -28,10 +28,11 @@ Steps 2 to 7 were built together, and are reviewed at the end.
 | 8. Feedback and order book | Buttons that show what happened, order book list, your trades on the chart | Every click gets an answer and you can read the book | Built, in review |
 | 9. More life | Circles for big trades, price flash, optional sound | You notice big moments without searching for them | Built, in review |
 | 10. Trading fixes | Price protection for market orders, a Close position button that always works, clearer messages | A waiting order far away can no longer make the price jump | Built, in review |
+| 11. Price range | No trade more than 10% away from the price at the start of the tick | Impossible prices can no longer make free money | Built, in review |
 
 ## Known limits
 
-- An impossibly good price can still make free money. Pause, empty one side of the book with whale clicks, and place a whale wall on the wrong side of the price (a sell wall at 1.00 or a buy wall at 9x the price). A market order then trades with it, and $10,000 becomes $85,000 or more. The 10% limit only protects against bad prices.
+- You can still earn money by pushing the price with a whale and trading on it. Only the impossible prices are gone, see the 10% rule under Decisions.
 - A losing short position is never closed by force. If the price rises far enough, your account can go below zero. A real broker would step in earlier (a margin call).
 - In a wild market, strong news breaks a 5,000 wall within seconds. The wall slows the price but does not hold it.
 - A whale's effect on the price does not last. Informed traders push the price back, and after 30 seconds of rest the button whales slowly trade back to zero. After very many clicks in one direction the price can fall by more than half or double first, and it usually takes about 8 minutes at 1x speed to get back within 3% of the true value.
@@ -65,7 +66,7 @@ Steps 2 to 7 were built together, and are reviewed at the end.
 - Whales act on their own and can also be triggered by buttons.
 - The button whales trade back to zero after a rest, about half of what is left every 2 to 3 minutes. Without this, many clicks on one side filled up the informed traders, and the price ran away for good.
 - Each button whale can have at most 200,000 shares, bought or sold short, open orders included. In a real market nobody can borrow endless shares either. Without the limit, 60 of the biggest sell orders pushed the price to 0.01 and it stayed wrong. With 100,000, 200,000 or 300,000 it recovered in every market we tested. 200,000 still allows a dramatic crash.
-- A market order never pays more than 10% above the last price or sells more than 10% below it, and the rest is dropped. Real exchanges have similar protection. Traders also ignore quotes further away than that when they judge the price. Without both, one sell order at 9x the price plus one big whale buy turned $10,000 into about $81,000.
+- No trade of any kind can be more than 10% away from the price at the start of the tick, and whale walls on the wrong side of the price are refused. Real exchanges have similar protection. The range does not follow the trades, because then you could climb it step by step while the market is paused. So a paused market moves at most 10%, however often you click. Before this, a whale sell wall at 1.00 in an empty book turned $10,000 into more than $110,000. Traders also ignore quotes further away than that when they judge the price. Without both, one sell order at 9x the price plus one big whale buy turned $10,000 into about $81,000.
 - Whale behaviours: split orders, icebergs, visible walls, and fake walls that get cancelled (spoofing).
 - Walls should also form without whales, when small orders gather at round prices.
 

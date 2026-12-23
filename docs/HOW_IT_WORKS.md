@@ -13,7 +13,7 @@ There are two ways to trade:
 
 If only 100 shares wait at 100.00 and someone buys 500 at once, the other 400 trade at higher prices. That is how a big order moves the price.
 
-There is one safety rule: a market order never pays more than 10% above the last price, or sells more than 10% below it. What is left is dropped. Real exchanges have similar rules, because otherwise one silly order far away ("sell at 900") could be hit when the book is nearly empty, and the price would jump there for no good reason.
+There is one safety rule: within one tick (a tenth of a second at 1x speed), no trade can be more than 10% away from the price at the start of the tick. What a market order cannot trade is dropped. Real exchanges have similar rules, because otherwise one silly order far away ("sell at 900" or "sell at 1") could be hit when the book is nearly empty, and the price would jump there for no good reason. Big crashes are still possible, they just need more than one tick. While the market is paused no tick passes, so all your clicks together move the price at most 10%.
 
 At the same price, the oldest order goes first. The code is in `core/orderbook.py`.
 
