@@ -244,3 +244,12 @@ def test_price_recovers_after_as_much_selling_as_possible():
     assert refused > 0
     e.run(6000)
     assert abs(e.book.last_price / e.true_value - 1) < 0.05
+
+
+def test_committed_counts_a_half_done_split_order():
+    book, whale, _ = whale_market(split_parts=20, split_gap=3)
+    whale.start("split", "buy", 500)
+    while whale.inventory < 250:
+        play(book, whale, 1)
+    assert 0 < whale.plans[0].left < 500
+    assert whale.committed("buy") == 500

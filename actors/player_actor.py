@@ -47,6 +47,22 @@ class PlayerActor(BaseActor):
             self.orderbook.place_limit(self.actor_id, book_side, quantity, price)
         self.report_fills()
 
+    def close_position(self):
+        """
+        Go back to zero shares with a market order. Waiting orders on the closing side
+        are cancelled first: they would do the same job, and together it would be too much.
+        """
+        if self.inventory == 0:
+            raise ValueError("You have no position to close.")
+        side = Side.ASK if self.inventory > 0 else Side.BID
+        quantity = abs(self.inventory)
+        self._worst_market_price(side, quantity)    # refuses before anything is cancelled
+        for order in self.orderbook.orders_of(self.actor_id):
+            if order.side is side:
+                self.orderbook.cancel(order.id)
+        self.orderbook.place_market(self.actor_id, side, quantity)
+        self.report_fills()
+
     def cancel_order(self, order_id: int):
         order = self.orderbook.get_order(order_id)
         if order is None or order.actor_id != self.actor_id:
@@ -55,7 +71,11 @@ class PlayerActor(BaseActor):
 
     def _worst_market_price(self, side: Side, quantity: int) -> float:
         """Average price if the order trades through the visible book right now."""
-        levels = self.orderbook.depth()["asks" if side is Side.BID else "bids"]
+        worst = self.orderbook.market_limit(side)
+        if side is Side.BID:
+            levels = [level for level in self.orderbook.depth()["asks"] if level[0] <= worst]
+        else:
+            levels = [level for level in self.orderbook.depth()["bids"] if level[0] >= worst]
         if not levels:
             raise ValueError("There is nobody to trade with right now.")
         left, total = quantity, 0.0

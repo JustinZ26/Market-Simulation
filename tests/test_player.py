@@ -162,3 +162,49 @@ def test_player_cannot_cancel_someone_elses_order():
     engine.run(20)
     with pytest.raises(ValueError):
         engine.player_cancel(engine.book.orders_of("mm_1")[0].id)
+
+
+@pytest.mark.parametrize("side, back, price", [("buy", "sell", 105.0), ("sell", "buy", 95.0)])
+def test_close_position_with_a_waiting_order(market, side, back, price):
+    book, player = market
+    player.place_order(side, "market", 100)
+    player.place_order(back, "limit", 100, price)
+    player.close_position()
+    assert player.inventory == 0
+    assert player.state()["orders"] == []
+    check_money(player)
+    with pytest.raises(ValueError, match="no position"):
+        player.close_position()
+
+
+def test_close_position_keeps_orders_when_nobody_trades(market):
+    book, player = market
+    player.place_order("buy", "market", 10)
+    player.place_order("sell", "limit", 10, 120.0)
+    book.cancel_all("a")
+    with pytest.raises(ValueError, match="nobody"):
+        player.close_position()
+    assert len(player.state()["orders"]) == 1
+
+
+def test_no_free_money_from_an_absurd_order():
+    for seed in (1, 2):
+        engine = SimulationEngine(seed=seed, mode="wild")
+        engine.run(300)
+        engine.player_order("buy", "market", 90)
+        before = engine.book.last_price
+        engine.player_order("sell", "limit", 90, round(before * 9, 2))
+        engine.whale_action("market", "buy", 20_000)
+        highest = 0
+        for _ in range(100):
+            engine.step()
+            highest = max(highest, engine.book.last_price)
+        assert highest < before * 1.2
+        assert engine.player.inventory == 90
+
+
+def test_trade_marker_is_in_the_candle_of_the_trade():
+    engine = SimulationEngine(seed=3)
+    engine.run(engine.config.CANDLE_SIZE * 2)       # paused exactly at the end of a candle
+    engine.player_order("buy", "market", 5)
+    assert engine.events_since(0)[-1]["tick"] == engine.trade_log()[-1].timestamp == engine.tick + 1

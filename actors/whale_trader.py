@@ -32,7 +32,7 @@ class WhaleTrader(BaseActor):
     - wall    : a big waiting order that everybody can see
     - spoof   : a fake wall, only there to scare people. It is cancelled before
                 it trades. This is illegal in real markets, but it happens.
-    - market  : buy or sell everything right now, whatever the price
+    - market  : buy or sell as much as possible right now
 
     Whales either act on their own (see `every`) or are told what to do through
     start(), which the whale buttons use.
@@ -185,7 +185,7 @@ class WhaleTrader(BaseActor):
         verb = "bought" if side == "buy" else "sold"
         text = f"Whale {verb} {done:,} at once, price went from {before:.2f} to {after:.2f}"
         if done < size:
-            text += f" (wanted {size:,}, but the order book was empty)"
+            text += f" (wanted {size:,}, but nobody else was close enough to the price)"
         self.emit("market", side, after, done, text)
 
     def _start_split(self, side: str, size: int):
