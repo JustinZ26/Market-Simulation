@@ -30,6 +30,7 @@ Steps 2 to 7 were built together, and are reviewed at the end.
 | 10. Trading fixes | Price protection for market orders, a Close position button that always works, clearer messages | A waiting order far away can no longer make the price jump | Built, in review |
 | 11. Price range | No trade more than 10% away from the price at the start of the tick | Impossible prices can no longer make free money | Built, in review |
 | 12. Margin call | A losing position is closed by force | A lost short no longer takes the account below zero | Built, in review |
+| 13. Page tests | Tests for the page's calculations, and GitHub runs all tests | A mistake shows up on the pull request | Built, in review |
 
 ## Known limits
 

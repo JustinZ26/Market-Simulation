@@ -40,7 +40,10 @@ Run the tests:
 ```bash
 python -m pip install -r requirements-dev.txt
 python -m pytest tests -q
+node --test "tests/web/*.test.mjs"          # the page, needs Node.js 22.7 or newer
 ```
+
+GitHub runs both for every pull request.
 
 ## Who trades
 
