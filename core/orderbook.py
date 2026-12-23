@@ -64,8 +64,8 @@ class OrderBook:
                  max_trades: int = 20_000, max_prices: int = 5_000,
                  max_candles: int = 100_000, max_distance: Optional[float] = None):
         """
-        max_distance: how far from the last price a market order may trade and a quote
-        still counts for mid_price, as a fraction. None = no limit.
+        max_distance: how far any trade may be from the price at the start of the tick, as a
+        fraction. Quotes further away do not count for mid_price. None = no limit.
         """
         self._bids = BookSide(Side.BID)
         self._asks = BookSide(Side.ASK)
@@ -83,6 +83,9 @@ class OrderBook:
         self._tick_open = False
         self._last_price: float = initial_price
         self._next_order_id = 1
+        self.lowest_price = 0.0         # trades must stay inside this range until the tick ends
+        self.highest_price = math.inf
+        self._set_price_range()
 
     # ------------------------------------------------------------------
     # Public helpers
@@ -111,15 +114,34 @@ class OrderBook:
         """
         bid, ask = self._bids.best, self._asks.best
         if (bid is not None and ask is not None
-                and bid >= self.market_limit(Side.ASK) and ask <= self.market_limit(Side.BID)):
+                and bid >= self.lowest_price and ask <= self.highest_price):
             return (bid + ask) / 2
         return self._last_price
 
     def market_limit(self, side: Side) -> float:
-        """The worst price a market order on this side accepts right now."""
+        """The worst price an order on this side can trade at right now."""
+        return self.highest_price if side is Side.BID else self.lowest_price
+
+    def _set_price_range(self):
+        """
+        Decide how far the price may move until the end of the next tick. The range does not
+        follow the trades, or someone could climb it step by step while the market is paused.
+        """
         if self.max_distance is None:
-            return math.inf if side is Side.BID else 0.0
-        return self._last_price * (1 + self.max_distance if side is Side.BID else 1 - self.max_distance)
+            return
+        # The last trade can be old news: if somebody sells for less than that and nobody
+        # wants it, the price is really lower. Without this, such an order could end up
+        # outside the range and block all buying.
+        price = self._last_price
+        if self.best_ask is not None:
+            price = min(price, self.best_ask)
+        if self.best_bid is not None:
+            price = max(price, self.best_bid)
+        # whole cents, and always at least one cent of room
+        low = math.ceil(round(price * (1 - self.max_distance) * 100, 6)) / 100
+        high = math.floor(round(price * (1 + self.max_distance) * 100, 6)) / 100
+        self.lowest_price = max(0.01, min(low, round(price - 0.01, 2)))
+        self.highest_price = max(high, round(price + 0.01, 2))
 
     @property
     def trade_tick(self) -> int:
@@ -179,6 +201,7 @@ class OrderBook:
         """Finish the tick. This closes the candle when its window is complete."""
         if self._tick_open:
             self._tick_open = False
+            self._set_price_range()
             self.ohlc.end_tick(self.current_tick)
 
     # ------------------------------------------------------------------
@@ -203,8 +226,8 @@ class OrderBook:
 
     def place_market(self, actor_id: str, side: Side, quantity: int) -> list[Trade]:
         """
-        Fill what is possible right now, but not further than max_distance from the last
-        price. The rest is dropped, never left waiting.
+        Fill what is possible right now inside the price range of this tick. The rest is
+        dropped, never left waiting.
         """
         self._check_quantity(quantity)
         order = Order(actor_id, side, OrderType.MARKET, quantity,
@@ -223,6 +246,13 @@ class OrderBook:
         price = round(price, 2)
         if not price > 0:
             raise ValueError("The price must be above zero.")
+        # Such an order could trade outside the range, or wait there and block everybody.
+        if side is Side.BID and price > self.highest_price:
+            raise ValueError(f"A buy order can be at most {self.highest_price:.2f} right now, "
+                             f"because that is as far as the price can move in one moment.")
+        if side is Side.ASK and price < self.lowest_price:
+            raise ValueError(f"A sell order must be at least {self.lowest_price:.2f} right now, "
+                             f"because that is as far as the price can move in one moment.")
         if display is not None:
             self._check_quantity(display)
 
@@ -264,7 +294,6 @@ class OrderBook:
         trades = []
         buying = order.side is Side.BID
         other = self._asks if buying else self._bids
-        # fixed before the first trade, so the order cannot move its own limit
         worst = order.price if order.order_type is OrderType.LIMIT else self.market_limit(order.side)
 
         while order.quantity > 0 and other.prices:

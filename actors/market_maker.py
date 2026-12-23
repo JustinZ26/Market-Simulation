@@ -97,8 +97,11 @@ class MarketMaker(BaseActor):
     def _quote(self, ladder, center: float, half: float, ids: list[int]):
         book = self.orderbook
         # never cross the market: a maker waits for others to come
-        highest_bid = book.best_ask - 0.01 if book.best_ask is not None else math.inf
-        lowest_ask = book.best_bid + 0.01 if book.best_bid is not None else 0.0
+        highest_bid, lowest_ask = book.highest_price, book.lowest_price
+        if book.best_ask is not None:
+            highest_bid = min(highest_bid, book.best_ask - 0.01)
+        if book.best_bid is not None:
+            lowest_ask = max(lowest_ask, book.best_bid + 0.01)
         for distance, size in ladder:
             size = max(1, int(size * self.rng.uniform(0.6, 1.4)))
             bid = self._to_cents(min(center - half - distance, highest_bid))

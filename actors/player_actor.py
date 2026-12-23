@@ -12,6 +12,9 @@ class PlayerActor(BaseActor):
 
     The rule: no order is accepted if, in the worst case, the position would be
     worth more than the player's equity (times max_leverage).
+
+    A position that loses too much is closed by force, like a real broker does it.
+    This is a margin call, see check_margin().
     """
 
     group = "player"
@@ -20,9 +23,11 @@ class PlayerActor(BaseActor):
     _allow_debt = True
 
     def __init__(self, actor_id: str, orderbook: OrderBook, initial_cash: float = 10_000.0,
-                 max_leverage: float = 1.0, emit: Optional[Callable] = None, **kwargs):
+                 max_leverage: float = 1.0, margin_call_level: float = 0.0, emit: Optional[Callable] = None, **kwargs):
         super().__init__(actor_id, orderbook, initial_cash, **kwargs)
         self.max_leverage = max_leverage
+        self.margin_call_level = margin_call_level
+        self._margin_call = False   # True while the broker is closing the position
         self.emit = emit or (lambda *args: None)
         self.average_price: Optional[float] = None  # what the current position cost per share
         self.realized_pnl = 0.0                     # profit of the parts already closed
@@ -37,6 +42,8 @@ class PlayerActor(BaseActor):
 
     def place_order(self, side: str, order_type: str, quantity: int,
                     price: Optional[float] = None):
+        if self._margin_call:
+            raise ValueError("Margin call: your position is being closed. You can trade again after that.")
         book_side = Side.BID if side == "buy" else Side.ASK
         if order_type == "market":
             price = self._worst_market_price(book_side, quantity)
@@ -68,6 +75,26 @@ class PlayerActor(BaseActor):
                 self.orderbook.cancel(order.id)
         self._trade_now(side, quantity)
 
+    def check_margin(self):
+        """
+        Called at the end of every tick. If the equity is too small compared with the value
+        of the position, close it before the account falls below zero. When too few others
+        want to trade, the rest follows in the next ticks, even if the price comes back.
+        """
+        if self.inventory == 0:
+            return
+        if not self._margin_call:
+            value = abs(self.inventory) * self.orderbook.last_price
+            if self.equity >= value * self.margin_call_level:
+                return
+            self._margin_call = True
+            kind = "long" if self.inventory > 0 else "short"
+            self.emit("margin", None, self.orderbook.last_price, abs(self.inventory),
+                      f"Margin call! Your {kind} position lost too much, so your open orders are "
+                      f"cancelled and the position is closed")
+        self.orderbook.cancel_all(self.actor_id)
+        self._trade_now(Side.ASK if self.inventory > 0 else Side.BID, abs(self.inventory))
+
     def cancel_order(self, order_id: int):
         order = self.orderbook.get_order(order_id)
         if order is None or order.actor_id != self.actor_id:
@@ -90,7 +117,8 @@ class PlayerActor(BaseActor):
                 own[order.price] = own.get(order.price, 0) + order.visible
         levels = [(price, size - own.get(price, 0)) for price, size in levels if size > own.get(price, 0)]
         if not levels:
-            raise ValueError("There is nobody to trade with right now.")
+            raise ValueError("There is nobody to trade with close enough to the price. "
+                             "If the market is paused, press play first.")
         left, total = quantity, 0.0
         for price, size in levels:
             part = min(left, size)
@@ -148,6 +176,7 @@ class PlayerActor(BaseActor):
             self.realized_pnl += closed * (price - self.average_price) * direction
             if self.inventory == 0:
                 self.average_price = None
+                self._margin_call = False       # done, the next position starts fresh
             elif self.inventory * before < 0:
                 self.average_price = price      # went through zero to the other side
         self._new_fills.setdefault(order.side, []).append((price, quantity))

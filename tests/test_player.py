@@ -247,3 +247,115 @@ def test_a_partial_close_says_why():
     assert player.inventory == 47
     assert "wanted" not in events[0][-1]
     assert events[-1][-1].startswith("You sold 3 at 99.00 (wanted 50")
+
+
+@pytest.mark.parametrize("side, back, wall", [("buy", "sell", 1.0), ("sell", "buy", 9.0)])
+def test_no_free_money_from_an_empty_book(side, back, wall):
+    """Paused: empty one side with whale clicks, place a wall at a silly price, trade with it."""
+    engine = SimulationEngine(seed=1, mode="wild")
+    engine.run(300)
+    price = wall if back == "sell" else round(engine.book.last_price * wall, 2)
+    for _ in range(9):
+        try:
+            engine.whale_action("market", back, 20_000)
+        except ValueError:
+            break
+    with pytest.raises(ValueError):
+        engine.whale_action("wall", back, 20_000, price)
+    try:
+        engine.player_order(side, "market", 80)
+    except ValueError:
+        pass
+    engine.run(100)
+    assert engine.player_state()["equity"] < 13_000
+
+
+# ── margin call ───────────────────────────────────────────────────────────────
+
+def short_player(level=0.30):
+    """The player is 100 short from 100.00 with 20,000 in cash."""
+    events = []
+    book = OrderBook(initial_price=100.0, candle_size=5)
+    player = PlayerActor("player", book, 10_000.0, margin_call_level=level,
+                         emit=lambda *e: events.append(e))
+    book.limit_buy("a", 1000, price=100.0)
+    player.place_order("sell", "market", 100)
+    events.clear()
+    return book, player, events
+
+
+def test_margin_call_closes_a_lost_short():
+    book, player, events = short_player()
+    move_price(book, 153.0)
+    player.place_order("buy", "limit", 10, 90.0)
+    player.check_margin()
+    assert player.inventory == -100 and events == []    # 4,700 left for 15,300 is still enough
+
+    move_price(book, 154.0)
+    player.check_margin()
+    assert player.inventory == 0
+    assert player.state()["orders"] == []
+    assert player.cash == pytest.approx(4_600)
+    assert [e[0] for e in events] == ["margin", "player"]
+    check_money(player)
+    player.place_order("sell", "market", 10)            # trading is allowed again
+
+
+def test_margin_call_continues_when_too_few_are_selling():
+    book, player, events = short_player()
+    move_price(book, 154.0)
+    book.cancel_all("b")
+    book.limit_sell("b", 30, price=154.0)
+    player.check_margin()
+    assert player.inventory == -70
+    with pytest.raises(ValueError, match="Margin call"):
+        player.place_order("sell", "market", 1)
+    player.check_margin()                               # nobody there at all
+    book.cancel_all("a")
+    book.limit_sell("b", 100, price=120.0)              # the price came back, but it still finishes
+    player.check_margin()
+    assert player.inventory == 0
+    assert [e[0] for e in events] == ["margin", "player", "player"]
+
+
+def test_a_long_position_without_debt_gets_no_margin_call(market):
+    book, player = market
+    player.margin_call_level = 0.30
+    player.place_order("buy", "market", 100)
+    move_price(book, 2.0)
+    player.check_margin()
+    assert player.inventory == 100
+
+
+@pytest.mark.parametrize("mode", ["calm", "wild"])
+def test_a_short_never_loses_more_than_everything(mode):
+    """The whale buys as much as it can for as long as the player is short."""
+    engine = SimulationEngine(seed=2, mode=mode)
+    engine.run(200)
+    engine.player_order("sell", "market", 95)
+    for _ in range(300):
+        try:
+            engine.whale_action("market", "buy", 20_000)
+        except ValueError:
+            pass
+        engine.step()
+        if engine.player.inventory == 0:
+            break
+    assert engine.player.inventory == 0
+    assert 0 < engine.player.cash < 7_000
+    assert "margin" in [e["kind"] for e in engine.events_since(0)]
+
+
+def test_a_finished_margin_call_does_not_touch_the_next_position():
+    """Paused: the call filled only partly, the player closes the rest and opens something new."""
+    book, player, events = short_player()
+    move_price(book, 154.0)
+    book.cancel_all("b")
+    book.limit_sell("b", 30, price=154.0)
+    player.check_margin()
+    assert player.inventory == -70
+    book.limit_sell("b", 1000, price=154.0)
+    player.close_position()
+    player.place_order("buy", "market", 3)
+    player.check_margin()
+    assert player.inventory == 3

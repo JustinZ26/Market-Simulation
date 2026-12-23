@@ -180,7 +180,8 @@ class WhaleTrader(BaseActor):
             trades = self._sell_market(size)
         done = sum(t.quantity for t in trades)
         if done == 0:
-            raise ValueError("There is nobody to trade with right now.")
+            raise ValueError("There is nobody to trade with close enough to the price. "
+                             "If the market is paused, press play first.")
         after = self.orderbook.last_price
         verb = "bought" if side == "buy" else "sold"
         text = f"Whale {verb} {done:,} at once, price went from {before:.2f} to {after:.2f}"

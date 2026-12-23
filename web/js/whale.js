@@ -19,7 +19,7 @@ const KINDS = {
   },
   market: {
     label: 'Big market order', button: 'Send market order', done: 'Market order sent',
-    explain: 'Trades as much as possible right now, up to 10% away from the last price. It eats through the waiting orders, so the price jumps.',
+    explain: 'Trades as much as possible right now, up to 10% away from the current price. It eats through the waiting orders, so the price jumps.',
   },
   iceberg: {
     label: 'Iceberg', button: 'Place iceberg', done: 'Iceberg placed', steps: 2,

@@ -14,8 +14,8 @@ MARKET_MODE     = "wild"    # "calm" or "wild", picks a group from MODE_SETTINGS
 INITIAL_PRICE   = 100.0     # starting price of the asset
 CANDLE_SIZE     = 50        # how many ticks form one candle (5 seconds at 1x)
 TICKS_PER_SECOND = 10       # ticks per real second at 1x speed
-MAX_PRICE_DISTANCE = 0.10   # a market order trades at most this much worse than the last price, the rest is dropped.
-                            # Quotes further away do not count for the middle price either
+MAX_PRICE_DISTANCE = 0.10   # no trade is further than this from the price at the start of the tick. While paused
+                            # the range stays the same. Quotes outside it do not count for the middle price
 
 # --- Simulation ---
 SIM_TICKS       = 5000      # ticks for engine.run() when no number is given
@@ -118,6 +118,7 @@ WHALE_SPLIT_GAP     = 10        # average ticks between two pieces
 WHALE_ICEBERG_PARTS = 20        # an iceberg shows 1 / this of its size
 WHALE_ICEBERG_LIFE  = 3000      # ticks before an iceberg gives up
 WHALE_BUTTON_MAX_POSITION = 200_000 # most shares each button whale can hold or owe, running orders included
+WHALE_WRONG_SIDE_ROOM = 0.005   # a whale button order may be this far on the wrong side of the last price, so it fits in the spread
 WHALE_REST_TICKS    = 300       # a button whale waits this long after its last action, then trades back to zero
 WHALE_TRADE_BACK_RATE = 0.0005  # share of its position it trades back per tick (half is gone after about 1400 ticks)
 WHALE_TRADE_BACK_MIN = 2        # but at least this many shares per tick, so it really gets to zero
@@ -125,6 +126,8 @@ WHALE_TRADE_BACK_MIN = 2        # but at least this many shares per tick, so it 
 # --- Player (trading game) ---
 PLAYER_START_CASH   = 10_000.0
 PLAYER_MAX_LEVERAGE = 1.0       # 1.0 = positions can never be worth more than your equity
+PLAYER_MARGIN_CALL  = 0.30      # a position is closed by force when your equity is less than this share of its value.
+                                # Keep it well below 1 / PLAYER_MAX_LEVERAGE, or a new full position is closed at once
 
 # ============================================================
 # Calm and wild market. These are added to the settings above.

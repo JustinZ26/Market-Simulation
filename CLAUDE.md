@@ -24,6 +24,7 @@ Run everything from the repo root:
 python -m pip install -r requirements-dev.txt
 python main.py
 python -m pytest tests -q
+node --test "tests/web/*.test.mjs"
 ```
 
 `python main.py` serves the live page on http://127.0.0.1:8000 and runs until it is stopped. Use `--no-browser --port 8020` for testing. `--realism` rewrites `docs/realism/` and keeps all CPU cores busy for several minutes. `--batch` overwrites `chart.png`.

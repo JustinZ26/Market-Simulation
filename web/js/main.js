@@ -88,6 +88,7 @@ function onMessage(message) {
     controls.update(store);
     priceFlash.update(store);
     sounds.play(news);
+    for (const event of news.newEvents) if (event.kind === 'margin') showToast(event.text, 'error');
     schedulePanels();
   } else if (message.type === 'error') {
     showToast(message.message, 'error');
