@@ -87,6 +87,9 @@ class FakeEngine:
             raise ValueError("You cannot afford that.")
         self.calls.append(("order", side, order_type, quantity, price))
 
+    def player_close(self):
+        self.calls.append(("close",))
+
     def player_cancel(self, order_id):
         self.calls.append(("cancel", order_id))
 
@@ -226,6 +229,7 @@ def test_a_slow_engine_cannot_block_the_loop():
     ({"type": "order", "side": "buy", "orderType": "limit", "quantity": 10, "price": 99.5},
      {"type": "order", "side": "buy", "order_type": "limit", "quantity": 10, "price": 99.5}),
     ({"type": "cancel", "id": 77}, {"type": "cancel", "id": 77}),
+    ({"type": "closePosition"}, {"type": "closePosition"}),
 ])
 def test_good_commands(command, clean):
     assert parse_command(json.dumps(command), make_config()) == clean
@@ -260,6 +264,13 @@ def test_bad_commands_give_a_message(text):
     with pytest.raises(ValueError) as error:
         parse_command(text, make_config())
     assert 5 < len(str(error.value)) < 200
+
+
+@pytest.mark.parametrize("quantity", [0, None, 1.5])
+def test_an_empty_shares_box_gives_a_friendly_message(quantity):
+    command = {"type": "order", "side": "buy", "orderType": "market", "quantity": quantity}
+    with pytest.raises(ValueError, match="^Enter a number of shares between 1 and 1,000,000.$"):
+        parse_command(json.dumps(command), make_config())
 
 
 # ── big trades ───────────────────────────────────────────────────────────────
@@ -464,3 +475,7 @@ def test_with_the_real_engine():
             receive(ws, lambda m: m["type"] == "frame" and m["player"]["position"] == 5)
             ws.send_json({"type": "whale", "kind": "market", "side": "sell", "size": 2000})
             receive(ws, lambda m: any(e["kind"] == "market" for e in m["events"]))
+            ws.send_json({"type": "order", "side": "buy", "orderType": "market", "quantity": 5})
+            ws.send_json({"type": "closePosition", "ref": 1})
+            assert receive(ws, lambda m: m.get("ref") == 1)["type"] == "done"
+            receive(ws, lambda m: m["type"] == "frame" and m["player"]["position"] == 0)

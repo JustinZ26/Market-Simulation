@@ -43,7 +43,9 @@ export class EventBadges {
     for (const event of events) {
       const type = badgeType(event.kind);
       if (!type) continue;
-      const index = (windowStart(timeOf(event), seconds) - bars[0].time) / seconds;
+      let index = (windowStart(timeOf(event), seconds) - bars[0].time) / seconds;
+      // Paused at the end of a candle, an event belongs to the next one, which may not exist yet.
+      if (index === bars.length) index--;
       if (index >= 0 && index < bars.length) this.items.push({ type, index, event });
     }
   }

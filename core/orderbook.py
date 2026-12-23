@@ -1,3 +1,4 @@
+import math
 from bisect import bisect_left, insort
 from collections import OrderedDict
 from typing import Optional
@@ -61,7 +62,11 @@ class OrderBook:
 
     def __init__(self, initial_price: float = 100.0, candle_size: int = 10,
                  max_trades: int = 20_000, max_prices: int = 5_000,
-                 max_candles: int = 100_000):
+                 max_candles: int = 100_000, max_distance: Optional[float] = None):
+        """
+        max_distance: how far from the last price a market order may trade and a quote
+        still counts for mid_price, as a fraction. None = no limit.
+        """
         self._bids = BookSide(Side.BID)
         self._asks = BookSide(Side.ASK)
         self._orders: dict[int, Order] = {}                 # every waiting order by id
@@ -70,6 +75,7 @@ class OrderBook:
         self._owners: dict[str, object] = {}
 
         self.max_trades = max_trades
+        self.max_distance = max_distance
         self.trade_log: list[Trade] = []    # newest trades only, see trades_since()
         self.trade_count = 0                # all trades ever, also the last trade id
         self.ohlc = OHLCTracker(candle_size, initial_price, max_candles, max_prices)
@@ -99,11 +105,26 @@ class OrderBook:
 
     @property
     def mid_price(self) -> float:
-        """Middle of the spread. Falls back to last trade price."""
+        """
+        Middle of the spread. Falls back to the last trade price if a side is empty,
+        or if its best quote is so far away that it says nothing about the price.
+        """
         bid, ask = self._bids.best, self._asks.best
-        if bid is not None and ask is not None:
+        if (bid is not None and ask is not None
+                and bid >= self.market_limit(Side.ASK) and ask <= self.market_limit(Side.BID)):
             return (bid + ask) / 2
         return self._last_price
+
+    def market_limit(self, side: Side) -> float:
+        """The worst price a market order on this side accepts right now."""
+        if self.max_distance is None:
+            return math.inf if side is Side.BID else 0.0
+        return self._last_price * (1 + self.max_distance if side is Side.BID else 1 - self.max_distance)
+
+    @property
+    def trade_tick(self) -> int:
+        """The tick a trade belongs to right now. Between two ticks (market paused) it is the next one."""
+        return self.current_tick if self._tick_open else self.current_tick + 1
 
     @property
     def spread(self) -> Optional[float]:
@@ -181,7 +202,10 @@ class OrderBook:
         return self.place_limit(actor_id, Side.ASK, quantity, price, **options)[1]
 
     def place_market(self, actor_id: str, side: Side, quantity: int) -> list[Trade]:
-        """Fill what is possible right now. The rest is dropped, never left waiting."""
+        """
+        Fill what is possible right now, but not further than max_distance from the last
+        price. The rest is dropped, never left waiting.
+        """
         self._check_quantity(quantity)
         order = Order(actor_id, side, OrderType.MARKET, quantity,
                       timestamp=self.current_tick, id=self._new_id())
@@ -240,11 +264,12 @@ class OrderBook:
         trades = []
         buying = order.side is Side.BID
         other = self._asks if buying else self._bids
-        limited = order.order_type is OrderType.LIMIT
+        # fixed before the first trade, so the order cannot move its own limit
+        worst = order.price if order.order_type is OrderType.LIMIT else self.market_limit(order.side)
 
         while order.quantity > 0 and other.prices:
             price = other.best
-            if limited and (price > order.price if buying else price < order.price):
+            if price > worst if buying else price < worst:
                 break
             level = other.levels[price]
             resting = next(iter(level.orders.values()))
@@ -273,8 +298,7 @@ class OrderBook:
 
     def _record_trade(self, taker: Order, maker: Order, price: float, quantity: int) -> Trade:
         buyer, seller = (taker, maker) if taker.side is Side.BID else (maker, taker)
-        # an order placed between two ticks (market paused) belongs to the next tick
-        tick = self.current_tick if self._tick_open else self.current_tick + 1
+        tick = self.trade_tick
         self.trade_count += 1
         trade = Trade(buyer.actor_id, seller.actor_id, price, quantity, tick,
                       self.trade_count, "buy" if buyer is taker else "sell")

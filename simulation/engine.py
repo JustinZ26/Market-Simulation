@@ -49,7 +49,8 @@ class SimulationEngine:
         self.rng = random.Random(self.seed)
 
         c = self.config
-        self.book = OrderBook(c.INITIAL_PRICE, c.CANDLE_SIZE, c.MAX_TRADES, c.MAX_PRICES, c.MAX_CANDLES)
+        self.book = OrderBook(c.INITIAL_PRICE, c.CANDLE_SIZE, c.MAX_TRADES, c.MAX_PRICES, c.MAX_CANDLES,
+                              max_distance=c.MAX_PRICE_DISTANCE)
         self.value = TrueValue(
             c.INITIAL_PRICE, c.VALUE_VOLATILITY, c.VALUE_VOL_MEMORY, c.VALUE_VOL_SWING,
             c.VALUE_HOME_PULL, c.VALUE_JUMP_CHANCE, c.NEWS_JUMP_SIZE, self.rng)
@@ -227,7 +228,7 @@ class SimulationEngine:
         name = "buying" if side == "buy" else "selling"
         advice = f"Choose {room:,} or less, or wait" if room else "Wait"
         raise ValueError(f"The {name} whale can have at most {limit:,} shares, open orders included. "
-                         f"{advice} until it has traded some back.")
+                         f"{advice} until its open orders end or it has traded some back.")
 
     def trigger_news(self, direction: str):
         """The hidden true value jumps. The price follows when informed traders react."""
@@ -255,6 +256,10 @@ class SimulationEngine:
 
     def player_cancel(self, order_id: int):
         self.player.cancel_order(order_id)
+
+    def player_close(self):
+        """Sell everything the player has, or buy back everything sold short."""
+        self.player.close_position()
 
     def player_state(self) -> dict:
         return self.player.state()
@@ -297,7 +302,7 @@ class SimulationEngine:
     def _emit(self, kind: str, side: Optional[str], price: Optional[float],
               size: Optional[int], text: str):
         self._event_count += 1
-        self._events.append({"id": self._event_count, "tick": self.tick, "kind": kind,
+        self._events.append({"id": self._event_count, "tick": self.book.trade_tick, "kind": kind,
                              "side": side, "price": price, "size": size, "text": text})
         trim(self._events, self.config.MAX_EVENTS)
 

@@ -313,3 +313,38 @@ def test_trade_while_paused_belongs_to_the_next_tick():
     assert trade.timestamp == 6
     assert book.ohlc.candles[0].volume == 0
     assert (book.ohlc.current.tick, book.ohlc.current.volume) == (6, 4)
+
+
+# ── far away prices ───────────────────────────────────────────────────────────
+
+def protected_book():
+    return OrderBook(initial_price=100.0, candle_size=5, max_distance=0.10)
+
+
+def test_market_order_stops_at_the_distance_limit():
+    book = protected_book()
+    for price in (105.0, 110.0, 110.01, 900.0):
+        book.limit_sell("s", 10, price=price)
+    trades = book.market_buy("b", 40)
+    assert [t.price for t in trades] == [105.0, 110.0]  # measured from the price before the order
+    assert book.orders_of("b") == []
+
+    book = protected_book()
+    for price in (90.0, 89.99, 1.0):
+        book.limit_buy("b", 10, price=price)
+    assert [t.price for t in book.market_sell("s", 30)] == [90.0]
+
+
+def test_limit_order_may_still_trade_far_away():
+    book = protected_book()
+    book.limit_sell("s", 10, price=150.0)
+    assert [t.price for t in book.limit_buy("b", 10, price=150.0)] == [150.0]
+
+
+def test_mid_price_ignores_absurd_quotes():
+    book = protected_book()
+    book.limit_buy("b", 10, price=99.0)
+    book.limit_sell("s", 10, price=900.0)
+    assert book.mid_price == 100.0
+    book.limit_sell("s", 10, price=103.0)
+    assert book.mid_price == 101.0

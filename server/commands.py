@@ -70,6 +70,14 @@ def _whole_number(data, key, low, high):
     return value
 
 
+def _shares(data, key, high):
+    """A number typed into a box on the page, so the message must not show the internal key."""
+    try:
+        return _whole_number(data, key, 1, high)
+    except ValueError:
+        raise ValueError(f"Enter a number of shares between 1 and {high:,}.") from None
+
+
 def _price(data):
     value = data.get("price")
     if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -109,7 +117,7 @@ def _whale(data, cfg):
     return {
         "kind": kind,
         "side": _choice(data, "side", SIDES),
-        "size": _whole_number(data, "size", 1, cfg.WHALE_MAX_SIZE),
+        "size": _shares(data, "size", cfg.WHALE_MAX_SIZE),
         "price": _price(data) if kind in WHALE_KINDS_WITH_PRICE else None,
     }
 
@@ -123,7 +131,7 @@ def _order(data, cfg):
     return {
         "side": _choice(data, "side", SIDES),
         "order_type": order_type,
-        "quantity": _whole_number(data, "quantity", 1, MAX_QUANTITY),
+        "quantity": _shares(data, "quantity", MAX_QUANTITY),
         "price": _price(data) if order_type == "limit" else None,
     }
 
@@ -142,4 +150,5 @@ _CHECKERS = {
     "news": _news,
     "order": _order,
     "cancel": _cancel,
+    "closePosition": _nothing,
 }

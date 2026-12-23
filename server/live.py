@@ -190,6 +190,8 @@ class LiveMarket:
             engine.player_order(command["side"], command["order_type"], command["quantity"], command["price"])
         elif kind == "cancel":
             engine.player_cancel(command["id"])
+        elif kind == "closePosition":
+            engine.player_close()
 
     # --- messages ------------------------------------------------------------
 

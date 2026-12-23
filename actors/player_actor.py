@@ -42,10 +42,31 @@ class PlayerActor(BaseActor):
             price = self._worst_market_price(book_side, quantity)
         self._check_can_afford(book_side, quantity, price)
         if order_type == "market":
-            self.orderbook.place_market(self.actor_id, book_side, quantity)
+            self._trade_now(book_side, quantity)
         else:
             self.orderbook.place_limit(self.actor_id, book_side, quantity, price)
-        self.report_fills()
+            self.report_fills()
+
+    def _trade_now(self, side: Side, quantity: int):
+        trades = self.orderbook.place_market(self.actor_id, side, quantity)
+        done = sum(t.quantity for t in trades)
+        self.report_fills(side, f" (wanted {quantity:,}, but nobody else was close enough to the price)"
+                          if done < quantity else "")
+
+    def close_position(self):
+        """
+        Go back to zero shares with a market order. Waiting orders on the closing side
+        are cancelled first: they would do the same job, and together it would be too much.
+        """
+        if self.inventory == 0:
+            raise ValueError("You have no position to close.")
+        side = Side.ASK if self.inventory > 0 else Side.BID
+        quantity = abs(self.inventory)
+        self._worst_market_price(side, quantity)    # refuses before anything is cancelled
+        for order in self.orderbook.orders_of(self.actor_id):
+            if order.side is side:
+                self.orderbook.cancel(order.id)
+        self._trade_now(side, quantity)
 
     def cancel_order(self, order_id: int):
         order = self.orderbook.get_order(order_id)
@@ -54,8 +75,20 @@ class PlayerActor(BaseActor):
         self.orderbook.cancel(order_id)
 
     def _worst_market_price(self, side: Side, quantity: int) -> float:
-        """Average price if the order trades through the visible book right now."""
-        levels = self.orderbook.depth()["asks" if side is Side.BID else "bids"]
+        """
+        Average price if the order trades through the visible book right now. The player's
+        own orders do not count, because nobody can trade with themselves.
+        """
+        worst = self.orderbook.market_limit(side)
+        if side is Side.BID:
+            levels = [level for level in self.orderbook.depth()["asks"] if level[0] <= worst]
+        else:
+            levels = [level for level in self.orderbook.depth()["bids"] if level[0] >= worst]
+        own = {}
+        for order in self.orderbook.orders_of(self.actor_id):
+            if order.side is not side:
+                own[order.price] = own.get(order.price, 0) + order.visible
+        levels = [(price, size - own.get(price, 0)) for price, size in levels if size > own.get(price, 0)]
         if not levels:
             raise ValueError("There is nobody to trade with right now.")
         left, total = quantity, 0.0
@@ -119,14 +152,14 @@ class PlayerActor(BaseActor):
                 self.average_price = price      # went through zero to the other side
         self._new_fills.setdefault(order.side, []).append((price, quantity))
 
-    def report_fills(self):
-        """One event per side, even if the order traded with many small orders."""
+    def report_fills(self, noted_side: Optional[Side] = None, note: str = ""):
+        """One event per side, even if the order traded with many small orders. The note is added to one side."""
         for side, fills in self._new_fills.items():
             size = sum(q for _, q in fills)
             average = sum(p * q for p, q in fills) / size
             name, verb = ("buy", "bought") if side is Side.BID else ("sell", "sold")
             self.emit("player", name, round(average, 4), size,
-                      f"You {verb} {size:,} at {average:.2f}")
+                      f"You {verb} {size:,} at {average:.2f}{note if side is noted_side else ''}")
         self._new_fills.clear()
 
     def state(self) -> dict:

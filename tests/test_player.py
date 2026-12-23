@@ -162,3 +162,88 @@ def test_player_cannot_cancel_someone_elses_order():
     engine.run(20)
     with pytest.raises(ValueError):
         engine.player_cancel(engine.book.orders_of("mm_1")[0].id)
+
+
+@pytest.mark.parametrize("side, back, price", [("buy", "sell", 105.0), ("sell", "buy", 95.0)])
+def test_close_position_with_a_waiting_order(market, side, back, price):
+    book, player = market
+    player.place_order(side, "market", 100)
+    player.place_order(back, "limit", 100, price)
+    player.close_position()
+    assert player.inventory == 0
+    assert player.state()["orders"] == []
+    check_money(player)
+    with pytest.raises(ValueError, match="no position"):
+        player.close_position()
+
+
+def test_close_position_keeps_orders_when_nobody_trades(market):
+    book, player = market
+    player.place_order("buy", "market", 10)
+    player.place_order("sell", "limit", 10, 120.0)
+    book.cancel_all("a")
+    with pytest.raises(ValueError, match="nobody"):
+        player.close_position()
+    assert len(player.state()["orders"]) == 1
+
+
+def test_no_free_money_from_an_absurd_order():
+    for seed in (1, 2):
+        engine = SimulationEngine(seed=seed, mode="wild")
+        engine.run(300)
+        engine.player_order("buy", "market", 90)
+        before = engine.book.last_price
+        engine.player_order("sell", "limit", 90, round(before * 9, 2))
+        engine.whale_action("market", "buy", 20_000)
+        highest = 0
+        for _ in range(100):
+            engine.step()
+            highest = max(highest, engine.book.last_price)
+        assert highest < before * 1.2
+        assert engine.player.inventory == 90
+
+
+def test_trade_marker_is_in_the_candle_of_the_trade():
+    engine = SimulationEngine(seed=3)
+    engine.run(engine.config.CANDLE_SIZE * 2)       # paused exactly at the end of a candle
+    engine.player_order("buy", "market", 5)
+    assert engine.events_since(0)[-1]["tick"] == engine.trade_log()[-1].timestamp == engine.tick + 1
+
+
+def test_own_orders_are_nobody_to_trade_with(market):
+    book, player = market
+    player.place_order("buy", "market", 50)
+    book.cancel_all("a")
+    player.place_order("buy", "limit", 5, 95.0)
+    player.place_order("sell", "limit", 50, 105.0)
+    with pytest.raises(ValueError, match="nobody"):
+        player.close_position()
+    assert player.inventory == 50
+    assert len(player.state()["orders"]) == 2       # nothing was cancelled
+
+
+@pytest.mark.parametrize("side, far", [("buy", 900.0), ("sell", 1.0)])
+def test_only_prices_within_reach_count_for_a_market_order(side, far):
+    book = OrderBook(initial_price=100.0, candle_size=5, max_distance=0.10)
+    player = PlayerActor("player", book, 10_000.0)
+    other = book.limit_sell if side == "buy" else book.limit_buy
+    other("b", 1000, price=far)
+    with pytest.raises(ValueError, match="nobody"):
+        player.place_order(side, "market", 50)
+    other("b", 5, price=100.0)
+    player.place_order(side, "market", 50)          # the far price would make this look too expensive
+    assert abs(player.inventory) == 5
+
+
+def test_a_partial_close_says_why():
+    events = []
+    book = OrderBook(initial_price=100.0, candle_size=5, max_distance=0.10)
+    player = PlayerActor("player", book, 10_000.0, emit=lambda *e: events.append(e))
+    book.limit_sell("b", 50, price=100.0)
+    player.place_order("buy", "market", 50)
+    book.limit_buy("a", 3, price=99.0)
+    book.limit_buy("a", 100, price=80.0)
+    player.close_position()
+    assert player.inventory == 47
+    assert "wanted" not in events[0][-1]
+    assert events[-1][-1].startswith("You sold 3 at 99.00 (wanted 50")
