@@ -35,11 +35,8 @@ export class TradingPanel {
       this.#submit();
     });
     $('close-position').addEventListener('click', () => {
-      const { position } = this.store.player;
-      const order = {
-        type: 'order', side: position > 0 ? 'sell' : 'buy', orderType: 'market', quantity: Math.abs(position),
-      };
-      this.closeButton.run(() => this.request(order), { done: 'Order sent', cooldownMs: BUTTONS.orderCooldownMs });
+      // The server knows the exact position, and first cancels orders that would close it too.
+      this.closeButton.run(() => this.request({ type: 'closePosition' }), { done: 'Order sent', cooldownMs: BUTTONS.orderCooldownMs });
     });
   }
 
