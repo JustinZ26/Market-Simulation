@@ -99,7 +99,7 @@ Endpoint: `ws://127.0.0.1:8000/ws`. The page is served from `/`.
 - Groups: `maker` (Market makers), `retail` (Retail), `trend` (Trend followers), `informed` (Informed traders), `whale` (Whales), `player` (You). `bought` and `sold` are shares over about the last 10 simulated seconds.
 - Event kinds: `wall`, `spoof`, `cancel`, `market`, `iceberg`, `split`, `news`, `breakout`, `player`.
 - `price` is null when a split order starts, and `size` is null for news.
-- The whales group counts 4: two act on their own, and two serve the whale buttons (one buys, one sells), so you can buy through your own sell wall.
+- The whales group counts 4: two act on their own, and two serve the whale buttons (one buys, one sells), so you can buy through your own sell wall. Each button whale can have at most `WHALE_BUTTON_MAX_POSITION` shares, open orders included. Above that, `whale_action` refuses with a `ValueError`.
 
 `error`: `{"type": "error", "message": "You can only sell what you can afford to short."}`
 
