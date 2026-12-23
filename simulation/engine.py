@@ -122,7 +122,8 @@ class SimulationEngine:
         # The whale buttons use two extra whales, one that only buys and one that
         # only sells. So you can place a sell wall and then buy through it: with a
         # single whale that would be trading with itself, which is not allowed.
-        # After a rest they trade back to zero, so many clicks cannot break the market.
+        # After a rest they trade back to zero, and whale_action() limits how much each
+        # one can hold or owe. Without both, many clicks could break the market for good.
         self._button_whales = {side: self._new_whale(f"whale_button_{side}", None, c.WHALE_TRADE_BACK_RATE)
                                for side in ("buy", "sell")}
         self.actors.extend(self._button_whales.values())
@@ -213,7 +214,20 @@ class SimulationEngine:
         if size > self.config.WHALE_MAX_SIZE:
             raise ValueError(f"The biggest whale order is {self.config.WHALE_MAX_SIZE:,} shares.")
         price = self._check_price(price) if kind in PRICED_KINDS else None
-        self._button_whales[side].start(kind, side, size, price)
+        whale = self._button_whales[side]
+        self._check_whale_limit(whale, side, size)
+        whale.start(kind, side, size, price)
+
+    def _check_whale_limit(self, whale: WhaleTrader, side: str, size: int):
+        """Nobody can borrow endless shares or money, so the button whales cannot either."""
+        limit = self.config.WHALE_BUTTON_MAX_POSITION
+        room = max(0, limit - whale.committed(side))
+        if size <= room:
+            return
+        name = "buying" if side == "buy" else "selling"
+        advice = f"Choose {room:,} or less, or wait" if room else "Wait"
+        raise ValueError(f"The {name} whale can have at most {limit:,} shares, open orders included. "
+                         f"{advice} until it has traded some back.")
 
     def trigger_news(self, direction: str):
         """The hidden true value jumps. The price follows when informed traders react."""

@@ -50,7 +50,7 @@ python -m pytest tests -q
 | Retail | Trade randomly, chase moves, like round prices | Noise, FOMO, walls at round prices |
 | Trend followers | Buy what rises, sell what falls | Make moves longer |
 | Informed traders | Roughly know the hidden "true value" | Pull the price toward it |
-| Whales | Trade huge sizes, usually hidden. The ones behind the buttons slowly trade back afterwards | Walls, spikes and traps |
+| Whales | Trade huge sizes, usually hidden. The ones behind the buttons have a limit of 200,000 shares each, and slowly trade back afterwards | Walls, spikes and traps |
 | You | Whatever you like | Usually small |
 
 ## Does it behave like a real market?

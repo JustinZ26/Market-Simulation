@@ -153,6 +153,11 @@ class WhaleTrader(BaseActor):
         except ValueError:
             pass        # the price moved into the way, try again another time
 
+    def committed(self, side: str) -> int:
+        """Shares bought (or sold) so far on this side, plus what the running plans can still add."""
+        position = self.inventory if side == "buy" else -self.inventory
+        return position + sum(plan.left for plan in self.plans if plan.side == side)
+
     # ------------------------------------------------------------------
     # Starting something
     # ------------------------------------------------------------------
