@@ -14,7 +14,7 @@ Goals, in priority order:
 
 The market should behave like a real one. This is mostly a fun project, but make sure the user understands how it works and can explain it in their own words.
 
-The full roadmap is in `docs/PLAN.md`. Read it before starting a step.
+The full roadmap is in `docs/PLAN.md`. How the parts talk to each other is in `docs/ARCHITECTURE.md`. Read it before starting a step.
 
 ## Commands
 
@@ -23,24 +23,28 @@ Run everything from the repo root:
 ```powershell
 python -m pip install -r requirements-dev.txt
 python main.py
-python -m pytest tests/ -v
+python -m pytest tests -q
 ```
 
-`python main.py` opens a chart window, blocks until it is closed, and overwrites `chart.png`.
+`python main.py` serves the live page on http://127.0.0.1:8000 and runs until it is stopped. Use `--no-browser --port 8020` for testing. `--realism` rewrites `docs/realism/` and keeps all CPU cores busy for several minutes. `--batch` overwrites `chart.png`.
 
 ## How the code fits together
 
-- `core/`: the exchange. `orderbook.py` matches orders and builds candles. It knows nothing about actors.
+- `core/`: the exchange. `orderbook.py` matches orders, `candles.py` builds candles. It knows nothing about how traders think.
 - `actors/`: the traders. They all inherit from `BaseActor` and only interact through the order book.
-- `simulation/`: `engine.py` runs the tick loop, `config.py` holds the settings.
-- `analysis/`: the matplotlib chart, to be replaced by the live web UI.
+- `simulation/`: `engine.py` runs the tick loop, `true_value.py` is the hidden value and news, `signals.py` is what traders can see, `config.py` holds the settings.
+- `server/`: runs one shared market in real time and talks to the page over a WebSocket.
+- `web/`: the page, plain JavaScript modules without a build step. `web/vendor/` is the unmodified Lightweight Charts library.
+- `analysis/`: the realism report and the old matplotlib chart.
 
 Easy to get wrong:
 
-- Actors must place orders through the `BaseActor` wrappers (`_buy_limit`, `_sell_market`, ...). Calling the order book directly skips the cash and inventory updates.
-- When someone else hits an actor's resting order, that actor's cash and inventory update only when `sync_passive_fills()` runs at the end of the tick.
-- Bid prices are stored negated in the heap. Use `best_bid` instead of reading `_bids` directly.
-- Runs are repeatable because of `RANDOM_SEED`. Any extra or reordered `random` call changes the whole run.
+- Actors place orders through the `BaseActor` wrappers (`_buy_limit`, `_sell_market`, ...), which check what they can afford. Cash and shares change only in `on_fill()`, which must never place orders.
+- All randomness in the market comes from the engine's own generator (`rng`), never from the global `random`. Any extra or reordered call changes the whole run for a given seed.
+- Read the book through `best_bid`, `best_ask` and `depth()`. `depth()` shows only the visible part of icebergs.
+- `trade_log`, candles and events are trimmed to stay small. Use ids (`trades_since`, `events_since`), not list lengths.
+- The server must call `step()` tick by tick, or the order book at a candle close is lost.
+- `config.py` has calm and wild settings in `MODE_SETTINGS`. After tuning, check both modes on several seeds.
 
 ## How to work with the user
 

@@ -2,7 +2,7 @@ import sys
 sys.path.insert(0, ".")
 
 import pytest
-from core import OrderBook
+from core import OrderBook, Side
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
@@ -112,6 +112,8 @@ def test_candle_closes_after_window():
     for _ in range(5):
         book.tick()
         book.market_buy("b", 1)
+        assert book.ohlc.candles == []      # tick 5 is not over yet, more trades may come
+    book.end_tick()
 
     assert len(book.ohlc.candles) == 1
     c = book.ohlc.candles[0]
@@ -150,3 +152,164 @@ def test_multiple_asks_consumed_in_order():
     assert len(trades) == 2
     assert trades[0].price == 100.00          # cheapest ask first
     assert trades[1].price == 101.00
+
+
+def test_bad_orders_are_refused():
+    book = fresh_book()
+    with pytest.raises(ValueError):
+        book.limit_buy("b", 0, price=100.00)
+    with pytest.raises(ValueError):
+        book.limit_buy("b", 5, price=0)
+
+
+# ── queue position ────────────────────────────────────────────────────────────
+
+def test_same_price_oldest_order_fills_first():
+    book = fresh_book()
+    book.limit_sell("first", 3, price=100.00)
+    book.limit_sell("second", 3, price=100.00)
+    trades = book.market_buy("buyer", 4)
+
+    assert [(t.seller_id, t.quantity) for t in trades] == [("first", 3), ("second", 1)]
+
+
+# ── cancel and expiry ─────────────────────────────────────────────────────────
+
+def test_cancel_removes_only_that_order():
+    book = fresh_book()
+    order, _ = book.place_limit("b", Side.BID, 5, 99.00)
+    book.limit_buy("b", 7, price=99.00)
+
+    assert book.cancel(order.id) is True
+    assert book.cancel(order.id) is False       # already gone
+    assert book.depth()["bids"] == [(99.00, 7)]
+
+
+def test_cancel_all_of_one_actor():
+    book = fresh_book()
+    book.limit_buy("a", 5, price=99.00)
+    book.limit_sell("a", 5, price=101.00)
+    book.limit_buy("b", 2, price=98.00)
+
+    assert book.cancel_all("a") == 2
+    assert book.orders_of("a") == []
+    assert book.depth() == {"bids": [(98.00, 2)], "asks": []}
+
+
+def test_order_expires_after_its_life():
+    book = fresh_book()
+    book.tick()
+    book.limit_buy("b", 5, price=99.00, life=3)
+    book.tick(); book.tick()
+    assert book.best_bid == 99.00
+    book.tick()
+    assert book.best_bid is None
+
+
+# ── icebergs ──────────────────────────────────────────────────────────────────
+
+def test_iceberg_shows_only_a_slice():
+    book = fresh_book()
+    book.place_limit("whale", Side.ASK, 100, 100.00, display=10)
+    assert book.depth()["asks"] == [(100.00, 10)]
+
+
+def test_iceberg_refill_goes_to_the_back_of_the_queue():
+    book = fresh_book()
+    book.place_limit("whale", Side.ASK, 25, 100.00, display=10)
+    book.limit_sell("small", 5, price=100.00)
+    trades = book.market_buy("buyer", 100)
+
+    assert [(t.seller_id, t.quantity) for t in trades] == [
+        ("whale", 10), ("small", 5), ("whale", 10), ("whale", 5)]
+    assert book.best_ask is None
+
+
+# ── no trading with yourself ──────────────────────────────────────────────────
+
+def test_self_trade_cancels_own_resting_order():
+    book = fresh_book()
+    book.limit_sell("a", 5, price=100.00)
+    book.limit_sell("b", 5, price=100.50)
+    trades = book.market_buy("a", 5)
+
+    assert [(t.seller_id, t.price) for t in trades] == [("b", 100.50)]
+    assert book.orders_of("a") == []
+
+
+# ── trade log ─────────────────────────────────────────────────────────────────
+
+def test_trades_have_ids_and_the_taker_side():
+    book = fresh_book()
+    book.limit_sell("s", 5, price=100.00)
+    book.limit_buy("b", 5, price=99.00)
+    book.market_buy("x", 1)
+    book.market_sell("x", 1)
+
+    assert [(t.id, t.taker_side) for t in book.trade_log] == [(1, "buy"), (2, "sell")]
+    assert [t.id for t in book.trades_since(1)] == [2]
+    assert book.trades_since(2) == []
+
+
+def test_logs_are_bounded_and_ids_keep_counting():
+    book = OrderBook(candle_size=2, max_trades=100, max_prices=50, max_candles=20)
+    for _ in range(1000):
+        book.tick()
+        book.limit_sell("s", 1, price=100.00)
+        book.market_buy("b", 1)
+        book.end_tick()
+
+    assert len(book.trade_log) <= 125
+    assert len(book.ohlc.price_history) <= 63
+    assert len(book.ohlc.candles) <= 25
+    assert book.trade_count == 1000
+    assert [t.id for t in book.trades_since(997)] == [998, 999, 1000]
+
+
+# ── candles follow the clock ──────────────────────────────────────────────────
+
+def test_quiet_window_gives_a_flat_candle():
+    book = fresh_book()
+    book.limit_sell("s", 100, price=101.00)
+    book.tick(); book.market_buy("b", 1)
+    for _ in range(9):
+        book.tick()
+    book.end_tick()
+
+    assert [c.tick for c in book.ohlc.candles] == [1, 6]
+    quiet = book.ohlc.candles[1]
+    assert (quiet.open, quiet.high, quiet.low, quiet.close, quiet.volume) == (101, 101, 101, 101, 0)
+
+
+def test_all_trades_of_the_last_tick_stay_in_the_same_candle():
+    book = fresh_book()
+    book.limit_sell("s", 100, price=100.00)
+    for _ in range(5):
+        book.tick()
+    book.market_buy("b", 1)
+    book.market_buy("b", 2)
+    book.end_tick()
+    assert book.ohlc.candles[0].volume == 3
+
+
+def test_current_candle_is_readable():
+    book = fresh_book()
+    assert book.ohlc.current is None
+    book.limit_sell("s", 100, price=100.50)
+    book.tick()
+    assert (book.ohlc.current.open, book.ohlc.current.volume) == (100.0, 0)
+    book.market_buy("b", 2)
+    assert (book.ohlc.current.open, book.ohlc.current.volume) == (100.50, 2)
+
+
+def test_trade_while_paused_belongs_to_the_next_tick():
+    book = fresh_book()
+    book.limit_sell("s", 100, price=100.00)
+    for _ in range(5):
+        book.tick()
+    book.end_tick()
+    trade = book.market_buy("b", 4)[0]
+
+    assert trade.timestamp == 6
+    assert book.ohlc.candles[0].volume == 0
+    assert (book.ohlc.current.tick, book.ohlc.current.volume) == (6, 4)

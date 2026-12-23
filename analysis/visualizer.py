@@ -174,6 +174,9 @@ def _plot_actor_inventory(ax, actors: list[BaseActor]):
         "MarketMaker":    "#facc15",
         "RetailTrader":   "#60a5fa",
         "InformedTrader": "#f472b6",
+        "TrendFollower":  "#a78bfa",
+        "WhaleTrader":    "#fb923c",
+        "PlayerActor":    "#ffffff",
     }
 
     labels = []

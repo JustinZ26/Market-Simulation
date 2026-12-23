@@ -1,4 +1,8 @@
+import random
 from abc import ABC, abstractmethod
+from typing import Optional
+
+from core.order import Order, Side
 from core.orderbook import OrderBook
 
 
@@ -11,23 +15,27 @@ class BaseActor(ABC):
     - Every actor must implement act(), which is called once per tick.
     - Actors track their own position: cash and inventory (shares held).
 
-    Two kinds of fills:
-    - Active fill  — this actor placed the order that triggered the match.
-                     Handled inside the _buy/_sell wrappers below.
-    - Passive fill — someone ELSE's order hit a resting limit order THIS actor
-                     previously placed. The engine calls sync_passive_fills()
-                     once per tick to catch these.
+    Cash and shares change in exactly one place: on_fill(). The order book calls
+    it for every fill, no matter if this actor's order was waiting or arriving.
     """
 
-    def __init__(self, actor_id: str, orderbook: OrderBook, initial_cash: float = 10_000.0):
+    group = "other"         # trader group shown in the side panel
+    _allow_short = False    # True = may sell shares it does not have
+    _allow_debt = False     # True = may spend more cash than it has
+
+    def __init__(self, actor_id: str, orderbook: OrderBook, initial_cash: float = 10_000.0,
+                 initial_shares: int = 0, rng: Optional[random.Random] = None):
         self.actor_id    = actor_id
         self.orderbook   = orderbook
         self.cash        = initial_cash
-        self.inventory   = 0
+        self.inventory   = initial_shares
+        # the engine passes one shared random generator, so a seed repeats the whole market
+        self.rng         = rng or random.Random()
+        self.start_equity = initial_cash + initial_shares * orderbook.last_price
         self.trades_made = 0
-        self._last_seen_trade_idx = 0   # up to here we've already processed
-        self._active_trade_indices = set()  # indices of trades placed actively this tick
-        self._allow_short = False   # subclasses can set True to allow posting asks without inventory
+        self.bought      = 0    # total shares bought and sold so far
+        self.sold        = 0
+        orderbook.register(actor_id, self)
 
     @abstractmethod
     def act(self):
@@ -39,89 +47,83 @@ class BaseActor(ABC):
         ...
 
     # ------------------------------------------------------------------
-    # Passive fill sync — called by the engine every tick AFTER all actors act.
-    # Scans new entries in the trade log and updates cash/inventory for any
-    # trade where this actor was the passive (resting) side.
+    # Bookkeeping
     # ------------------------------------------------------------------
 
-    def sync_passive_fills(self):
+    def on_fill(self, order: Order, price: float, quantity: int):
         """
-        Called by the engine at end of each tick.
-        Scans newly added trades and updates cash/inventory for any
-        where this actor was the passive (resting) side.
+        Called by the order book when (a part of) an order of this actor trades.
+        Only update numbers here. Placing orders would disturb the running match.
         """
-        trade_log = self.orderbook.trade_log
-        for idx in range(self._last_seen_trade_idx, len(trade_log)):
-            if idx in self._active_trade_indices:
-                continue   # already counted when we placed the active order
-            trade = trade_log[idx]
-            if trade.seller_id == self.actor_id:
-                self.cash      += trade.price * trade.quantity
-                self.inventory -= trade.quantity
-                self.trades_made += 1
-            elif trade.buyer_id == self.actor_id:
-                self.cash      -= trade.price * trade.quantity
-                self.inventory += trade.quantity
-                self.trades_made += 1
-        self._last_seen_trade_idx = len(trade_log)
-        self._active_trade_indices.clear()
+        if order.side is Side.BID:
+            self.cash -= price * quantity
+            self.inventory += quantity
+            self.bought += quantity
+        else:
+            self.cash += price * quantity
+            self.inventory -= quantity
+            self.sold += quantity
+        self.trades_made += 1
 
-    def _record_active(self, trades):
-        """Mark trades as active so sync_passive_fills skips them."""
-        log = self.orderbook.trade_log
-        n = len(log)
-        # the trades just added are at the tail of the log
-        for i, _ in enumerate(trades):
-            self._active_trade_indices.add(n - len(trades) + i)
+    @property
+    def equity(self) -> float:
+        """Cash plus what the shares are worth at the last price."""
+        return self.cash + self.inventory * self.orderbook.last_price
+
+    @property
+    def pnl(self) -> float:
+        return self.equity - self.start_equity
+
+    def free_shares(self) -> int:
+        """Shares that are not promised to a waiting sell order yet."""
+        waiting = sum(o.quantity for o in self.orderbook.orders_of(self.actor_id)
+                      if o.side is Side.ASK)
+        return max(0, self.inventory - waiting)
+
+    def free_cash(self) -> float:
+        """Cash that is not promised to a waiting buy order yet."""
+        waiting = sum(o.quantity * o.price for o in self.orderbook.orders_of(self.actor_id)
+                      if o.side is Side.BID)
+        return max(0.0, self.cash - waiting)
 
     # ------------------------------------------------------------------
-    # Active order wrappers
+    # Order wrappers. Use these, they check what the actor can afford.
     # ------------------------------------------------------------------
 
     def _buy_market(self, quantity: int):
-        if self.cash <= 0:
+        best = self.orderbook.best_ask
+        if best is None:
             return []
-        trades = self.orderbook.market_buy(self.actor_id, quantity)
-        self._record_active(trades)
-        for t in trades:
-            self.cash      -= t.price * t.quantity
-            self.inventory += t.quantity
-            self.trades_made += 1
-        return trades
+        # 2% extra, because a market order can climb to higher prices
+        quantity = self._affordable(quantity, best * 1.02)
+        return self.orderbook.market_buy(self.actor_id, quantity) if quantity > 0 else []
 
     def _sell_market(self, quantity: int):
-        qty = min(quantity, max(self.inventory, 0))
-        if qty <= 0:
-            return []
-        trades = self.orderbook.market_sell(self.actor_id, qty)
-        self._record_active(trades)
-        for t in trades:
-            self.cash      += t.price * t.quantity
-            self.inventory -= t.quantity
-            self.trades_made += 1
-        return trades
+        quantity = self._sellable(quantity)
+        return self.orderbook.market_sell(self.actor_id, quantity) if quantity > 0 else []
 
-    def _buy_limit(self, quantity: int, price: float):
-        if self.cash <= 0:
+    def _buy_limit(self, quantity: int, price: float, life: Optional[int] = None):
+        price = self._to_cents(price)
+        quantity = self._affordable(quantity, price)
+        if quantity <= 0:
             return []
-        trades = self.orderbook.limit_buy(self.actor_id, quantity, price)
-        self._record_active(trades)
-        for t in trades:
-            self.cash      -= t.price * t.quantity
-            self.inventory += t.quantity
-            self.trades_made += 1
-        return trades
+        return self.orderbook.limit_buy(self.actor_id, quantity, price, life=life)
 
-    def _sell_limit(self, quantity: int, price: float):
-        if self.inventory <= 0 and not self._allow_short:
+    def _sell_limit(self, quantity: int, price: float, life: Optional[int] = None):
+        quantity = self._sellable(quantity)
+        if quantity <= 0:
             return []
-        trades = self.orderbook.limit_sell(self.actor_id, quantity, price)
-        self._record_active(trades)
-        for t in trades:
-            self.cash      += t.price * t.quantity
-            self.inventory -= t.quantity
-            self.trades_made += 1
-        return trades
+        return self.orderbook.limit_sell(self.actor_id, quantity, self._to_cents(price), life=life)
+
+    def _affordable(self, quantity: int, price: float) -> int:
+        return quantity if self._allow_debt else min(quantity, int(self.free_cash() / price))
+
+    def _sellable(self, quantity: int) -> int:
+        return quantity if self._allow_short else min(quantity, self.free_shares())
+
+    @staticmethod
+    def _to_cents(price: float) -> float:
+        return max(0.01, round(price, 2))
 
     # ------------------------------------------------------------------
     # Shared read helpers

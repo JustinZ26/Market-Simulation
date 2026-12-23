@@ -1,0 +1,164 @@
+import sys
+sys.path.insert(0, ".")
+
+import pytest
+from actors import PlayerActor
+from core import OrderBook
+from simulation.engine import SimulationEngine
+
+
+@pytest.fixture
+def market():
+    """The player with 10,000 and a simple book: buyers at 99, sellers at 100."""
+    book = OrderBook(initial_price=100.0, candle_size=5)
+    book.limit_buy("a", 1000, price=99.00)
+    book.limit_sell("b", 1000, price=100.00)
+    return book, PlayerActor("player", book, 10_000.0)
+
+
+def move_price(book, price):
+    """Let two strangers trade at this price."""
+    book.cancel_all("a"); book.cancel_all("b")
+    book.limit_sell("b", 1000, price=price)
+    book.market_buy("c", 1)
+    book.limit_buy("a", 1000, price=price - 0.01)
+
+
+def check_money(player):
+    state = player.state()
+    assert state["equity"] == pytest.approx(player.cash + player.inventory * player.orderbook.last_price, abs=0.02)
+    assert state["equity"] == pytest.approx(10_000 + state["realizedPnl"] + state["unrealizedPnl"], abs=0.02)
+
+
+def test_long_profit(market):
+    book, player = market
+    player.place_order("buy", "market", 50)
+    move_price(book, 110.0)
+    state = player.state()
+    assert (state["position"], state["avgPrice"], state["unrealizedPnl"]) == (50, 100.0, 500.0)
+    assert state["cash"] == 5_000.0
+
+    player.place_order("sell", "market", 20)
+    state = player.state()
+    assert state["position"] == 30
+    assert state["avgPrice"] == 100.0                   # selling a part keeps the average
+    assert state["realizedPnl"] == pytest.approx(20 * 9.99)
+    check_money(player)
+
+
+def test_short_profit(market):
+    book, player = market
+    player.place_order("sell", "market", 50)
+    assert player.state()["position"] == -50
+    move_price(book, 90.0)
+    player.place_order("buy", "market", 50)
+    state = player.state()
+    assert (state["position"], state["avgPrice"], state["unrealizedPnl"]) == (0, None, 0.0)
+    assert state["realizedPnl"] == pytest.approx(50 * 9.0)
+    check_money(player)
+
+
+def test_average_price_mixes_and_flips(market):
+    book, player = market
+    player.place_order("buy", "market", 10)
+    move_price(book, 102.0)
+    player.place_order("buy", "market", 10)
+    assert player.state()["avgPrice"] == 101.0
+
+    player.place_order("sell", "market", 30)            # from 20 long to 10 short
+    state = player.state()
+    assert (state["position"], state["avgPrice"]) == (-10, 101.99)
+    assert state["realizedPnl"] == pytest.approx(20 * 0.99)
+    check_money(player)
+
+
+def test_cannot_buy_more_than_the_equity(market):
+    book, player = market
+    with pytest.raises(ValueError, match="too big"):
+        player.place_order("buy", "market", 101)
+    player.place_order("buy", "market", 100)
+    with pytest.raises(ValueError):
+        player.place_order("buy", "limit", 1, 50.0)
+
+
+def test_cannot_short_more_than_the_equity(market):
+    book, player = market
+    with pytest.raises(ValueError, match="short"):
+        player.place_order("sell", "limit", 101, 100.5)
+    player.place_order("sell", "market", 100)
+
+
+def test_open_orders_count_too(market):
+    book, player = market
+    player.place_order("buy", "limit", 60, 98.0)
+    with pytest.raises(ValueError, match="open orders"):
+        player.place_order("buy", "limit", 60, 98.0)
+    player.cancel_order(player.state()["orders"][0]["id"])
+    player.place_order("buy", "limit", 60, 98.0)
+
+
+def test_closing_is_always_allowed(market):
+    """After a big loss the position can be worth more than the equity, but you must be able to leave."""
+    book, player = market
+    player.place_order("sell", "market", 100)
+    move_price(book, 160.0)
+    with pytest.raises(ValueError):
+        player.place_order("sell", "market", 1)
+    player.place_order("buy", "market", 100)
+    assert player.inventory == 0
+    check_money(player)
+
+
+def test_market_order_never_waits(market):
+    book, player = market
+    book.cancel_all("b")
+    book.limit_sell("b", 5, price=100.00)
+    player.place_order("buy", "market", 20)
+    assert player.inventory == 5
+    assert player.state()["orders"] == []
+    with pytest.raises(ValueError):
+        player.place_order("buy", "market", 1)      # nobody is selling any more
+
+
+def test_limit_order_waits_and_shows_what_is_left(market):
+    book, player = market
+    player.place_order("buy", "limit", 10, 99.50)
+    book.market_sell("x", 4)
+    order = player.state()["orders"][0]
+    assert (order["side"], order["price"], order["quantity"], order["remaining"]) == ("buy", 99.50, 10, 6)
+
+
+def test_player_through_the_engine():
+    engine = SimulationEngine(seed=3)
+    engine.run(100)
+    last_id = max((e["id"] for e in engine.events_since(0)), default=0)
+    engine.player_order("buy", "market", 40)
+    engine.player_order("sell", "limit", 40, round(engine.book.best_ask * 1.2, 2))
+    events = [e for e in engine.events_since(last_id) if e["kind"] == "player"]
+    assert [(e["side"], e["size"]) for e in events] == [("buy", 40)]
+
+    order_id = engine.player_state()["orders"][0]["id"]
+    engine.run(3000)
+    assert engine.player_state()["orders"][0]["id"] == order_id     # waits until cancelled
+    engine.player_cancel(order_id)
+    assert engine.player_state()["orders"] == []
+    with pytest.raises(ValueError):
+        engine.player_cancel(order_id)
+    check_money(engine.player)
+
+
+@pytest.mark.parametrize("args", [
+    ("up", "market", 1, None), ("buy", "stop", 1, None), ("buy", "market", 0, None),
+    ("buy", "market", 1.5, None), ("buy", "limit", 1, None), ("buy", "limit", 1, -5),
+    ("buy", "market", "7", None), ("buy", "market", True, None),
+])
+def test_bad_player_orders_are_refused(args):
+    with pytest.raises(ValueError):
+        SimulationEngine(seed=3).player_order(*args)
+
+
+def test_player_cannot_cancel_someone_elses_order():
+    engine = SimulationEngine(seed=3)
+    engine.run(20)
+    with pytest.raises(ValueError):
+        engine.player_cancel(engine.book.orders_of("mm_1")[0].id)

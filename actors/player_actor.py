@@ -1,0 +1,151 @@
+from typing import Callable, Optional
+
+from actors.base_actor import BaseActor
+from core.order import Side
+from core.orderbook import OrderBook
+
+
+class PlayerActor(BaseActor):
+    """
+    The human player. It never acts by itself, it only passes on the orders of
+    the player to the same order book everybody uses.
+
+    The rule: no order is accepted if, in the worst case, the position would be
+    worth more than the player's equity (times max_leverage).
+    """
+
+    group = "player"
+    # the checks below are stricter than the general ones, so those are off
+    _allow_short = True
+    _allow_debt = True
+
+    def __init__(self, actor_id: str, orderbook: OrderBook, initial_cash: float = 10_000.0,
+                 max_leverage: float = 1.0, emit: Optional[Callable] = None, **kwargs):
+        super().__init__(actor_id, orderbook, initial_cash, **kwargs)
+        self.max_leverage = max_leverage
+        self.emit = emit or (lambda *args: None)
+        self.average_price: Optional[float] = None  # what the current position cost per share
+        self.realized_pnl = 0.0                     # profit of the parts already closed
+        self._new_fills: dict[Side, list] = {}
+
+    def act(self):
+        pass
+
+    # ------------------------------------------------------------------
+    # Orders
+    # ------------------------------------------------------------------
+
+    def place_order(self, side: str, order_type: str, quantity: int,
+                    price: Optional[float] = None):
+        book_side = Side.BID if side == "buy" else Side.ASK
+        if order_type == "market":
+            price = self._worst_market_price(book_side, quantity)
+        self._check_can_afford(book_side, quantity, price)
+        if order_type == "market":
+            self.orderbook.place_market(self.actor_id, book_side, quantity)
+        else:
+            self.orderbook.place_limit(self.actor_id, book_side, quantity, price)
+        self.report_fills()
+
+    def cancel_order(self, order_id: int):
+        order = self.orderbook.get_order(order_id)
+        if order is None or order.actor_id != self.actor_id:
+            raise ValueError("That order is no longer open.")
+        self.orderbook.cancel(order_id)
+
+    def _worst_market_price(self, side: Side, quantity: int) -> float:
+        """Average price if the order trades through the visible book right now."""
+        levels = self.orderbook.depth()["asks" if side is Side.BID else "bids"]
+        if not levels:
+            raise ValueError("There is nobody to trade with right now.")
+        left, total = quantity, 0.0
+        for price, size in levels:
+            part = min(left, size)
+            total += part * price
+            left -= part
+            if left == 0:
+                break
+        return total / (quantity - left)
+
+    def _check_can_afford(self, side: Side, quantity: int, price: float):
+        """
+        Pretend that all open orders on this side are filled as well. If they are
+        all accepted one by one without this, their sum could be far too big.
+        """
+        last = self.orderbook.last_price
+        waiting = [o for o in self.orderbook.orders_of(self.actor_id) if o.side is side]
+        shares = sum(o.quantity for o in waiting) + quantity
+        limit = max(0.0, self.equity) * self.max_leverage
+
+        if side is Side.BID:
+            if self.inventory + shares <= 0:
+                return      # only buys back shares that were sold short
+            value = self.inventory * last + sum(o.quantity * o.price for o in waiting)
+            value += quantity * price
+        else:
+            if self.inventory - shares >= 0:
+                return      # only sells shares the player has
+            value = -self.inventory * last + sum(o.quantity * max(o.price, last) for o in waiting)
+            value += quantity * max(price, last)
+
+        # half a cent of room for rounding errors
+        if value > limit + 0.005:
+            kind = "position" if side is Side.BID else "short position"
+            extra = " together with your open orders" if waiting else ""
+            raise ValueError(f"That is too big: your {kind} could reach ${value:,.0f}{extra}, "
+                             f"but your limit is ${limit:,.0f}.")
+
+    # ------------------------------------------------------------------
+    # Profit and loss
+    # ------------------------------------------------------------------
+
+    def on_fill(self, order, price, quantity):
+        before = self.inventory
+        super().on_fill(order, price, quantity)
+        change = quantity if order.side is Side.BID else -quantity
+
+        if before * change >= 0:
+            # the position grows: mix the new price into the average
+            old_cost = abs(before) * (self.average_price or 0.0)
+            self.average_price = (old_cost + quantity * price) / abs(self.inventory)
+        else:
+            # the position shrinks: this part of the profit is now real
+            closed = min(quantity, abs(before))
+            direction = 1 if before > 0 else -1
+            self.realized_pnl += closed * (price - self.average_price) * direction
+            if self.inventory == 0:
+                self.average_price = None
+            elif self.inventory * before < 0:
+                self.average_price = price      # went through zero to the other side
+        self._new_fills.setdefault(order.side, []).append((price, quantity))
+
+    def report_fills(self):
+        """One event per side, even if the order traded with many small orders."""
+        for side, fills in self._new_fills.items():
+            size = sum(q for _, q in fills)
+            average = sum(p * q for p, q in fills) / size
+            name, verb = ("buy", "bought") if side is Side.BID else ("sell", "sold")
+            self.emit("player", name, round(average, 4), size,
+                      f"You {verb} {size:,} at {average:.2f}")
+        self._new_fills.clear()
+
+    def state(self) -> dict:
+        """The "player" part of a frame, see docs/ARCHITECTURE.md."""
+        last = self.orderbook.last_price
+        unrealized = 0.0
+        if self.inventory:
+            unrealized = self.inventory * (last - self.average_price)
+        return {
+            "cash": round(self.cash, 2),
+            "position": self.inventory,
+            "avgPrice": None if self.average_price is None else round(self.average_price, 4),
+            "equity": round(self.start_equity + self.realized_pnl + unrealized, 2),
+            "unrealizedPnl": round(unrealized, 2),
+            "realizedPnl": round(self.realized_pnl, 2),
+            "startCash": self.start_equity,
+            "orders": [
+                {"id": o.id, "side": "buy" if o.side is Side.BID else "sell", "price": o.price,
+                 "quantity": o.original_quantity, "remaining": o.quantity}
+                for o in self.orderbook.orders_of(self.actor_id)
+            ],
+        }

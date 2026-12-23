@@ -14,27 +14,34 @@ Inspiration: [I made a Market Simulation to see if Patterns are Real](https://ww
 
 ## Steps
 
-Each step is reviewed before the next one starts.
+Steps 2 to 7 were built together, and are reviewed at the end.
 
 | Step | What we build | Done when | Status |
 |---|---|---|---|
 | 1. Cleanup | Project setup and tidying | Tests pass and the repo looks clean | Done |
-| 2. Market fix | Order expiry, shorting, candle fixes, calm/wild settings | Price moves naturally | Not started |
-| 3. Live chart | Candles, timeframes, play/pause, speed | You can watch it in the browser | Not started |
-| 4. Order book view | Side bars and wall lines behind the candles | You can see walls form and break | Not started |
-| 5. Whales and crowds | Whale behaviours, whale buttons, FOMO traders, side panel | You can see who moved the price | Not started |
-| 6. Realism report | Comparison with real price data | We have numbers to show | Not started |
-| 7. Trading game | Buy/sell, balance, profit and loss | You can trade against the bots | Not started |
+| 2. Market fix | Order expiry, shorting, candle fixes, calm/wild settings | Price moves naturally | Built, in review |
+| 3. Live chart | Candles, timeframes, play/pause, speed | You can watch it in the browser | Built, in review |
+| 4. Order book view | Side bars and wall lines behind the candles | You can see walls form and break | Built, in review |
+| 5. Whales and crowds | Whale behaviours, whale buttons, FOMO traders, side panel | You can see who moved the price | Built, in review |
+| 6. Realism report | Comparison with real price data | We have numbers to show | Built, in review |
+| 7. Trading game | Buy/sell, balance, profit and loss | You can trade against the bots | Built, in review |
+| 8. Feedback and order book | Buttons that show what happened, order book list, your trades on the chart | Every click gets an answer and you can read the book | Built, in review |
+| 9. More life | Circles for big trades, price flash, optional sound | You notice big moments without searching for them | Built, in review |
 
-## Known problems to fix in step 2
+## Known limits
 
-- **Orders never expire.** After 5,000 ticks about 28,000 old orders sit in the book and block the price.
-- **Informed traders stop trading.** They all reach their 200-share limit, and they cannot short.
-- **Candles overlap.** A candle closes on the first trade of its last tick, so the rest of that tick starts the next candle. 5,000 ticks give 541 candles instead of about 500.
-- **Retail traders can oversell.** Several waiting sell orders can add up to more shares than they own.
-- **Actors can trade with themselves.**
+- In a wild market, strong news breaks a 5,000 wall within seconds. The wall slows the price but does not hold it.
+- A whale's effect on the price does not last. Informed traders push the price back, and after 30 seconds of rest the button whales slowly trade back to zero. After very many clicks in one direction this takes several minutes.
+- The wild market moves much more per minute than real Bitcoin. This is on purpose, so there is something to watch. See the [realism report](realism/README.md).
+- Everyone who opens the page shares one market. Hosting it online would need one market per visitor.
 
-An early in-memory test (3 seeds, 5,000 ticks each) compared the current market with a changed one: quotes replaced every tick, other orders expiring after 20 ticks, one shared hidden "true value", and informed traders allowed to short. The price range went from about 99.9–100.7 to about 96.5–106.6. The numbers still need tuning.
+## Ideas for later
+
+- A short GIF of the live chart in the README
+- Volume profile: trades that already happened at each price
+- Host it online
+- Whale report: what your last whale move did to the market
+- Challenges, only if this becomes more of a game
 
 ## Decisions so far
 
@@ -43,11 +50,17 @@ An early in-memory test (3 seeds, 5,000 ticks each) compared the current market 
 - At 1x speed a candle takes about 5 seconds, with 1x/5x/20x speed buttons and TradingView-style timeframes.
 - The main screen has the chart, the order book bars, and a side panel with recent trades and what each trader group is doing.
 - Bars at the side show orders that are still waiting: longer means more. A volume profile (trades that already happened) may come later as an option.
+- It is a simulation first, not a game.
+- After a click works, that button waits a moment, so a double click cannot act twice. News waits longest, because every news event adds up.
+- A big trade is one order that trades 130 shares or more. We measured 8 markets: about 2 to 6 per minute, so a circle stays special.
+- "Unusually fast" is compared with the last 60 candles, so the price flash works in calm and wild markets.
+- Sound starts off, and the page remembers your choice.
 
 **Market**
 - Calm and wild markets are two groups of settings that you can switch between.
 - Traders reacting to walls can be turned on and off, so both cases can be compared.
 - Whales act on their own and can also be triggered by buttons.
+- The button whales trade back to zero after a rest, about half of what is left every 2 to 3 minutes. Without this, many clicks on one side filled up the informed traders, and the price ran away for good.
 - Whale behaviours: split orders, icebergs, visible walls, and fake walls that get cancelled (spoofing).
 - Walls should also form without whales, when small orders gather at round prices.
 

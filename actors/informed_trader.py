@@ -1,86 +1,74 @@
-import random
 from actors.base_actor import BaseActor
 from core.orderbook import OrderBook
 
 
 class InformedTrader(BaseActor):
     """
-    Informed Trader — the "smart money" that gives price direction.
+    Informed Trader: the "smart money" that gives the price its direction.
 
     Strategy:
-    - Has a private belief about what the asset is truly worth ("fair value").
-    - Slowly accumulates a position when price is far from fair value.
-    - Quietly uses limit orders to avoid tipping their hand (no big market orders).
-    - Fair value drifts over time to simulate changing fundamentals.
+    - All informed traders look at the same hidden true value, but each one
+      reads it with a personal error (bias), so they do not fully agree.
+    - The more wrong the price is, the bigger the position they want. That can
+      be a short position when the price is too high.
+    - When the price is wrong they are in a hurry and take what is offered, but
+      never at a price worse than their own idea of the value.
+    - When they close a position they are patient and wait for a good price.
 
-    This is what creates TREND in the simulation. Without informed traders,
-    price would just random walk forever and never go anywhere meaningful.
-
-    Parameters:
-        fair_value      — the informed trader's private estimate of true price
-        conviction      — how aggressively they trade when there's a gap (0–1)
-        value_drift     — how much fair_value shifts randomly each tick
-                          (simulates new information arriving over time)
+    `true_value` is any object with a `.value`.
     """
+
+    group = "informed"
+    _allow_short = True
 
     def __init__(
         self,
         actor_id: str,
         orderbook: OrderBook,
+        true_value,
         initial_cash: float = 100_000.0,
-        fair_value: float = 100.0,
-        conviction: float = 0.4,
-        value_drift: float = 0.05,
-        max_order_size: int = 8,
-        max_inventory: int = 200,   # hard cap — won't accumulate beyond this
+        bias_size: float = 0.0,             # normal size of the personal error
+        shares_per_percent: int = 1500,     # position wanted when the price is 1% wrong
+        max_order_size: int = 60,
+        max_inventory: int = 4000,
         activity_rate: float = 0.5,
+        rethink_chance: float = 0.0,        # chance per tick to form a new opinion
+        **kwargs,
     ):
-        super().__init__(actor_id, orderbook, initial_cash)
-        self.fair_value    = fair_value
-        self.conviction    = conviction
-        self.value_drift   = value_drift
+        super().__init__(actor_id, orderbook, initial_cash, **kwargs)
+        self.true_value = true_value
+        self.bias_size = bias_size
+        self.bias = self.rng.gauss(0, bias_size)
+        self.shares_per_percent = shares_per_percent
         self.max_order_size = max_order_size
         self.max_inventory = max_inventory
         self.activity_rate = activity_rate
+        self.rethink_chance = rethink_chance
 
     def act(self):
-        # informed traders don't trade every tick — they're patient
-        if random.random() > self.activity_rate:
-            self._drift_fair_value()
+        if self.rng.random() > self.activity_rate:
             return
+        if self.rng.random() < self.rethink_chance / self.activity_rate:
+            self.bias = self.rng.gauss(0, self.bias_size)
+        self.orderbook.cancel_all(self.actor_id)    # old plans are outdated
 
         mid = self.mid_price
-        gap = self.fair_value - mid      # positive = underpriced, negative = overpriced
+        value = self.true_value.value * (1 + self.bias)
+        gap = value / mid - 1       # positive = too cheap, negative = too expensive
+        target = int(gap * 100 * self.shares_per_percent)
+        target = max(-self.max_inventory, min(self.max_inventory, target))
 
-        # only trade if the gap is meaningful (> 0.1% of price)
-        threshold = mid * 0.001
-        if abs(gap) < threshold:
-            self._drift_fair_value()
+        change = target - self.inventory
+        quantity = min(abs(change), self.rng.randint(1, self.max_order_size))
+        if quantity == 0 or self.best_bid is None or self.best_ask is None:
             return
 
-        # size the order proportionally to how big the gap is
-        scale = min(abs(gap) / mid * 20, 1.0)
-        quantity = max(1, int(self.max_order_size * scale * self.conviction))
-
-        if gap > 0 and self.cash > 0 and self.inventory < self.max_inventory:
-            # underpriced → quietly buy with limit orders just above mid
-            # never exceed max_inventory
-            quantity = min(quantity, self.max_inventory - self.inventory)
-            limit_price = round(mid + abs(gap) * 0.3, 2)
-            self._buy_limit(quantity, limit_price)
-
-        elif gap < 0 and self.inventory > 0:
-            # overpriced → quietly sell with limit orders just below mid
-            limit_price = round(mid - abs(gap) * 0.3, 2)
-            self._sell_limit(quantity, limit_price)
-
-        self._drift_fair_value()
-
-    def _drift_fair_value(self):
-        """
-        Fair value shifts slightly each tick — simulates new information
-        slowly changing the fundamental value of the asset.
-        Uses a random walk with a tiny upward bias (like a growing company).
-        """
-        change = random.gauss(mu=0.01, sigma=self.value_drift)
-        self.fair_value = round(self.fair_value + change, 4)
+        if change > 0:
+            # in a hurry: accept a slightly higher price, but never above our own value
+            hurry = gap > 0
+            price = min(value, self.best_ask * 1.0005) if hurry else self.best_bid
+            self._buy_limit(quantity, price, life=20)
+        else:
+            hurry = gap < 0
+            price = max(value, self.best_bid * 0.9995) if hurry else self.best_ask
+            self._sell_limit(quantity, price, life=20)
