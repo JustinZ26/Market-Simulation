@@ -36,6 +36,10 @@ class WhaleTrader(BaseActor):
 
     Whales either act on their own (see `every`) or are told what to do through
     start(), which the whale buttons use.
+
+    With a `trade_back_rate`, a whale that has nothing to do slowly closes its
+    position. The button whales need this: otherwise every click would add to
+    their position forever, until nobody is left to pull the price back.
     """
 
     group = "whale"
@@ -60,6 +64,9 @@ class WhaleTrader(BaseActor):
         split_gap: int = 10,
         iceberg_parts: int = 20,
         iceberg_life: int = 3000,
+        trade_back_rate: float = 0.0,   # share of the position closed per tick, 0 = never
+        trade_back_min: int = 2,        # but at least this many shares per tick
+        rest_ticks: int = 300,          # wait this long after the last action
         **kwargs,
     ):
         super().__init__(actor_id, orderbook, initial_cash, **kwargs)
@@ -77,6 +84,10 @@ class WhaleTrader(BaseActor):
         self.split_gap = split_gap
         self.iceberg_parts = iceberg_parts
         self.iceberg_life = iceberg_life
+        self.trade_back_rate = trade_back_rate
+        self.trade_back_min = trade_back_min
+        self.rest_ticks = rest_ticks
+        self._rest_until = 0    # tick from which it may trade back
         self.plans: list[Plan] = []
 
     # ------------------------------------------------------------------
@@ -91,6 +102,22 @@ class WhaleTrader(BaseActor):
                 self._watch_waiting_order(plan)
         if self.action_chance and self.rng.random() < self.action_chance:
             self._act_on_own_idea()
+        if self.trade_back_rate:
+            self._trade_back()
+
+    def _trade_back(self):
+        """Close the position in small pieces, but only after a rest."""
+        now = self.orderbook.current_tick
+        if self.plans:
+            self._rest_until = now + self.rest_ticks    # still busy
+        if self.inventory == 0 or now < self._rest_until:
+            return
+        held = abs(self.inventory)
+        piece = min(held, max(self.trade_back_min, round(held * self.trade_back_rate)))
+        if self.inventory > 0:
+            self._sell_market(piece)
+        else:
+            self._buy_market(piece)
 
     def _act_on_own_idea(self):
         kinds = list(self.every)
@@ -132,6 +159,7 @@ class WhaleTrader(BaseActor):
 
     def start(self, kind: str, side: str, size: int, price: Optional[float] = None):
         """Raises ValueError with a friendly message if this is not possible."""
+        self._rest_until = self.orderbook.current_tick + self.rest_ticks
         if kind == "market":
             self._market(side, size)
         elif kind == "split":

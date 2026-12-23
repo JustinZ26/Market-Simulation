@@ -107,6 +107,23 @@ def test_whale_with_enough_shares_stops_buying():
     assert highest < 500 + 2 * 600      # may finish what was started, not go on forever
 
 
+def test_whale_trades_back_to_zero_after_a_rest():
+    book, whale, _ = whale_market(trade_back_rate=0.01, trade_back_min=2, rest_ticks=50)
+    whale.start("market", "buy", 500)
+    play(book, whale, 40)
+    assert whale.inventory == 500       # still resting
+    play(book, whale, 300)
+    assert whale.inventory == 0
+
+
+def test_whale_does_not_trade_back_while_it_is_busy():
+    book, whale, _ = whale_market(trade_back_rate=0.01, rest_ticks=10, wall_life=1000)
+    whale.start("market", "sell", 500)
+    whale.start("wall", "sell", 3000, 101.00)
+    play(book, whale, 200)
+    assert whale.inventory == -500
+
+
 # ── the buttons (through the engine) ──────────────────────────────────────────
 
 @pytest.fixture

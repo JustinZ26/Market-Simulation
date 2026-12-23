@@ -122,7 +122,8 @@ class SimulationEngine:
         # The whale buttons use two extra whales, one that only buys and one that
         # only sells. So you can place a sell wall and then buy through it: with a
         # single whale that would be trading with itself, which is not allowed.
-        self._button_whales = {side: self._new_whale(f"whale_button_{side}", None)
+        # After a rest they trade back to zero, so many clicks cannot break the market.
+        self._button_whales = {side: self._new_whale(f"whale_button_{side}", None, c.WHALE_TRADE_BACK_RATE)
                                for side in ("buy", "sell")}
         self.actors.extend(self._button_whales.values())
 
@@ -130,7 +131,8 @@ class SimulationEngine:
                                   max_leverage=c.PLAYER_MAX_LEVERAGE, emit=self._emit, rng=rng)
         self.actors.append(self.player)
 
-    def _new_whale(self, actor_id: str, every: Optional[dict]) -> WhaleTrader:
+    def _new_whale(self, actor_id: str, every: Optional[dict],
+                   trade_back_rate: float = 0.0) -> WhaleTrader:
         c = self.config
         return WhaleTrader(
             actor_id, self.book, c.WHALE_INITIAL_CASH, rng=self.rng, emit=self._emit, every=every,
@@ -138,7 +140,9 @@ class SimulationEngine:
             max_position=c.WHALE_MAX_POSITION, wall_life=c.WHALE_WALL_LIFE,
             spoof_life=c.WHALE_SPOOF_LIFE, spoof_escape=c.WHALE_SPOOF_ESCAPE,
             split_parts=c.WHALE_SPLIT_PARTS, split_gap=c.WHALE_SPLIT_GAP,
-            iceberg_parts=c.WHALE_ICEBERG_PARTS, iceberg_life=c.WHALE_ICEBERG_LIFE)
+            iceberg_parts=c.WHALE_ICEBERG_PARTS, iceberg_life=c.WHALE_ICEBERG_LIFE,
+            trade_back_rate=trade_back_rate, trade_back_min=c.WHALE_TRADE_BACK_MIN,
+            rest_ticks=c.WHALE_REST_TICKS)
 
     # ------------------------------------------------------------------
     # Main loop

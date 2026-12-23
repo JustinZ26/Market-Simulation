@@ -215,3 +215,20 @@ def test_market_survives_a_crazy_whale(side):
     engine.run(500)
     assert engine.book.trade_count > trades     # still alive
     assert engine.book.spread < engine.book.last_price * 0.02
+
+
+@pytest.mark.parametrize("mode, seed", [("calm", 5), ("wild", 3), ("wild", 7)])
+@pytest.mark.parametrize("side", ["buy", "sell"])
+@pytest.mark.parametrize("clicks, size", [(8, 20_000), (40, 2_000)])
+def test_price_comes_back_after_many_whale_orders(mode, seed, side, clicks, size):
+    engine = SimulationEngine(seed=seed, mode=mode)
+    engine.run(600)
+    for _ in range(clicks):
+        engine.whale_action("market", side, size)
+        engine.run(15)
+    pushed = engine.book.last_price / engine.true_value - 1
+    assert (pushed if side == "buy" else -pushed) > 0.03     # whales still move the market
+
+    engine.run(9000)
+    assert engine.book.last_price == pytest.approx(engine.true_value, rel=0.03)
+    assert engine._button_whales[side].inventory == 0

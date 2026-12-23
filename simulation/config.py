@@ -79,10 +79,10 @@ TREND_MAX_ORDER_SIZE    = 30
 
 # --- Informed traders: know the true value, with a personal error ---
 NUM_INFORMED_TRADERS    = 6
-INFORMED_INITIAL_CASH   = 2_000_000.0
+INFORMED_INITIAL_CASH   = 20_000_000.0  # enough to buy INFORMED_MAX_INVENTORY shares, also when the price is high
 INFORMED_ACTIVITY_RATE  = 0.7
 INFORMED_MAX_ORDER_SIZE = 150
-INFORMED_MAX_INVENTORY  = 10_000 # biggest position, long or short
+INFORMED_MAX_INVENTORY  = 100_000 # biggest position, long or short. If they are all full, nobody pulls the price back
 INFORMED_RETHINK_CHANCE = 0.002 # chance per tick to form a new opinion
 
 # --- What traders notice ---
@@ -115,6 +115,9 @@ WHALE_SPLIT_PARTS   = 50        # a split order is cut in about this many pieces
 WHALE_SPLIT_GAP     = 10        # average ticks between two pieces
 WHALE_ICEBERG_PARTS = 20        # an iceberg shows 1 / this of its size
 WHALE_ICEBERG_LIFE  = 3000      # ticks before an iceberg gives up
+WHALE_REST_TICKS    = 300       # a button whale waits this long after its last action, then trades back to zero
+WHALE_TRADE_BACK_RATE = 0.0005  # share of its position it trades back per tick (half is gone after about 1400 ticks)
+WHALE_TRADE_BACK_MIN = 2        # but at least this many shares per tick, so it really gets to zero
 
 # --- Player (trading game) ---
 PLAYER_START_CASH   = 10_000.0
