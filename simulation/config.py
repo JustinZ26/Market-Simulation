@@ -125,7 +125,8 @@ WHALE_TRADE_BACK_MIN = 2        # but at least this many shares per tick, so it 
 # --- Player (trading game) ---
 PLAYER_START_CASH   = 10_000.0
 PLAYER_MAX_LEVERAGE = 1.0       # 1.0 = positions can never be worth more than your equity
-PLAYER_MARGIN_CALL  = 0.30      # a position is closed by force when your equity is less than this share of its value
+PLAYER_MARGIN_CALL  = 0.30      # a position is closed by force when your equity is less than this share of its value.
+                                # Keep it well below 1 / PLAYER_MAX_LEVERAGE, or a new full position is closed at once
 
 # ============================================================
 # Calm and wild market. These are added to the settings above.

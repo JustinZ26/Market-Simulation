@@ -344,3 +344,18 @@ def test_a_short_never_loses_more_than_everything(mode):
     assert engine.player.inventory == 0
     assert 0 < engine.player.cash < 7_000
     assert "margin" in [e["kind"] for e in engine.events_since(0)]
+
+
+def test_a_finished_margin_call_does_not_touch_the_next_position():
+    """Paused: the call filled only partly, the player closes the rest and opens something new."""
+    book, player, events = short_player()
+    move_price(book, 154.0)
+    book.cancel_all("b")
+    book.limit_sell("b", 30, price=154.0)
+    player.check_margin()
+    assert player.inventory == -70
+    book.limit_sell("b", 1000, price=154.0)
+    player.close_position()
+    player.place_order("buy", "market", 3)
+    player.check_margin()
+    assert player.inventory == 3

@@ -42,7 +42,7 @@ class PlayerActor(BaseActor):
 
     def place_order(self, side: str, order_type: str, quantity: int,
                     price: Optional[float] = None):
-        if self._margin_call and self.inventory:
+        if self._margin_call:
             raise ValueError("Margin call: your position is being closed. You can trade again after that.")
         book_side = Side.BID if side == "buy" else Side.ASK
         if order_type == "market":
@@ -82,7 +82,6 @@ class PlayerActor(BaseActor):
         want to trade, the rest follows in the next ticks, even if the price comes back.
         """
         if self.inventory == 0:
-            self._margin_call = False
             return
         if not self._margin_call:
             value = abs(self.inventory) * self.orderbook.last_price
@@ -95,8 +94,6 @@ class PlayerActor(BaseActor):
                       f"cancelled and the position is closed")
         self.orderbook.cancel_all(self.actor_id)
         self._trade_now(Side.ASK if self.inventory > 0 else Side.BID, abs(self.inventory))
-        if self.inventory == 0:
-            self._margin_call = False
 
     def cancel_order(self, order_id: int):
         order = self.orderbook.get_order(order_id)
@@ -179,6 +176,7 @@ class PlayerActor(BaseActor):
             self.realized_pnl += closed * (price - self.average_price) * direction
             if self.inventory == 0:
                 self.average_price = None
+                self._margin_call = False       # done, the next position starts fresh
             elif self.inventory * before < 0:
                 self.average_price = price      # went through zero to the other side
         self._new_fills.setdefault(order.side, []).append((price, quantity))
