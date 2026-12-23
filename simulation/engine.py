@@ -130,7 +130,8 @@ class SimulationEngine:
         self.actors.extend(self._button_whales.values())
 
         self.player = PlayerActor("player", book, c.PLAYER_START_CASH,
-                                  max_leverage=c.PLAYER_MAX_LEVERAGE, emit=self._emit, rng=rng)
+                                  max_leverage=c.PLAYER_MAX_LEVERAGE,
+                                  margin_call_level=c.PLAYER_MARGIN_CALL, emit=self._emit, rng=rng)
         self.actors.append(self.player)
 
     def _new_whale(self, actor_id: str, every: Optional[dict],
@@ -166,6 +167,7 @@ class SimulationEngine:
             actor.act()
 
         self.player.report_fills()
+        self.player.check_margin()
         self.book.end_tick()
         if self.tick % max(1, self.config.GROUP_VOLUME_WINDOW // VOLUME_SNAPSHOTS) == 0:
             self._volume_snapshots.append(self._group_volumes())

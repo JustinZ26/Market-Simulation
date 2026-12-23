@@ -48,6 +48,8 @@ engine.player_state()              # dict, see "player" in section 2
 
 Every trade is inside `engine.book.lowest_price` to `highest_price`: `MAX_PRICE_DISTANCE` (10%) around the price at the start of the tick. The range is set when a tick ends and does not change before the next one ends, so it stays the same while the market is paused. A market order drops what it cannot trade inside the range. A buy limit above the range or a sell limit below it raises `ValueError`, so actors must use the `BaseActor` wrappers, which move the price to the edge instead. Orders far away on the harmless side (buy low, sell high) are allowed. `engine.book.mid_price` ignores quotes outside the range and then uses the last price.
 
+At the end of every tick `step()` calls `player.check_margin()`. If the player's equity is below `PLAYER_MARGIN_CALL` (30%) of the position's value, it cancels the player's orders and closes the position with market orders, over several ticks if needed. New orders are refused until that is done.
+
 Commands raise `ValueError` with a short, user-friendly message when the input is not allowed.
 
 ## 2. WebSocket messages (JSON)
@@ -100,7 +102,8 @@ Endpoint: `ws://127.0.0.1:8000/ws`. The page is served from `/`.
 - `closed`, `trades` and `events` hold only what is new since the last frame. `trades` is limited to the newest 50 per frame, and the frame inside a snapshot carries recent trades and events to fill the panels, plus your older `player` events, so your trades stay on the chart after a page reload.
 - `bigTrades` are orders that traded at least `BIG_TRADE_SIZE` shares at once. One order often trades with many small ones, so the server adds those trades up, and `price` is their average. `big` marks the single trades that belong to one. Like `trades`, only new ones are sent, and a snapshot carries all that are kept.
 - Groups: `maker` (Market makers), `retail` (Retail), `trend` (Trend followers), `informed` (Informed traders), `whale` (Whales), `player` (You). `bought` and `sold` are shares over about the last 10 simulated seconds.
-- Event kinds: `wall`, `spoof`, `cancel`, `market`, `iceberg`, `split`, `news`, `breakout`, `player`.
+- Event kinds: `wall`, `spoof`, `cancel`, `market`, `iceberg`, `split`, `news`, `breakout`, `player`, `margin`.
+- `margin` means the broker starts to close your position by force. Its `side` is null. The forced trades follow as normal `player` events.
 - An event's `tick` is the tick its trade belongs to. While paused that is the next tick, so it can be one higher than `status.tick`.
 - `price` is null when a split order starts, and `size` is null for news.
 - The whales group counts 4: two act on their own, and two serve the whale buttons (one buys, one sells), so you can buy through your own sell wall. Each button whale can have at most `WHALE_BUTTON_MAX_POSITION` shares, open orders included. Above that, `whale_action` refuses with a `ValueError`.

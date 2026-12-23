@@ -12,6 +12,9 @@ class PlayerActor(BaseActor):
 
     The rule: no order is accepted if, in the worst case, the position would be
     worth more than the player's equity (times max_leverage).
+
+    A position that loses too much is closed by force, like a real broker does it.
+    This is a margin call, see check_margin().
     """
 
     group = "player"
@@ -20,9 +23,11 @@ class PlayerActor(BaseActor):
     _allow_debt = True
 
     def __init__(self, actor_id: str, orderbook: OrderBook, initial_cash: float = 10_000.0,
-                 max_leverage: float = 1.0, emit: Optional[Callable] = None, **kwargs):
+                 max_leverage: float = 1.0, margin_call_level: float = 0.0, emit: Optional[Callable] = None, **kwargs):
         super().__init__(actor_id, orderbook, initial_cash, **kwargs)
         self.max_leverage = max_leverage
+        self.margin_call_level = margin_call_level
+        self._margin_call = False   # True while the broker is closing the position
         self.emit = emit or (lambda *args: None)
         self.average_price: Optional[float] = None  # what the current position cost per share
         self.realized_pnl = 0.0                     # profit of the parts already closed
@@ -37,6 +42,8 @@ class PlayerActor(BaseActor):
 
     def place_order(self, side: str, order_type: str, quantity: int,
                     price: Optional[float] = None):
+        if self._margin_call and self.inventory:
+            raise ValueError("Margin call: your position is being closed. You can trade again after that.")
         book_side = Side.BID if side == "buy" else Side.ASK
         if order_type == "market":
             price = self._worst_market_price(book_side, quantity)
@@ -67,6 +74,29 @@ class PlayerActor(BaseActor):
             if order.side is side:
                 self.orderbook.cancel(order.id)
         self._trade_now(side, quantity)
+
+    def check_margin(self):
+        """
+        Called at the end of every tick. If the equity is too small compared with the value
+        of the position, close it before the account falls below zero. When too few others
+        want to trade, the rest follows in the next ticks, even if the price comes back.
+        """
+        if self.inventory == 0:
+            self._margin_call = False
+            return
+        if not self._margin_call:
+            value = abs(self.inventory) * self.orderbook.last_price
+            if self.equity >= value * self.margin_call_level:
+                return
+            self._margin_call = True
+            kind = "long" if self.inventory > 0 else "short"
+            self.emit("margin", None, self.orderbook.last_price, abs(self.inventory),
+                      f"Margin call! Your {kind} position lost too much, so your open orders are "
+                      f"cancelled and the position is closed")
+        self.orderbook.cancel_all(self.actor_id)
+        self._trade_now(Side.ASK if self.inventory > 0 else Side.BID, abs(self.inventory))
+        if self.inventory == 0:
+            self._margin_call = False
 
     def cancel_order(self, order_id: int):
         order = self.orderbook.get_order(order_id)

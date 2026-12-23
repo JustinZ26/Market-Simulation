@@ -40,6 +40,14 @@ There is a hidden **true value** that wanders randomly and sometimes jumps, whic
 
 Think of the informed traders as a rubber band between the price and the true value. A whale can stretch the band, and then it pulls the price back. But when they push back they take the other side of the whale's trades, so they fill up with shares. If they are full, the band snaps and the price runs away. Three things prevent that: they can hold a lot, the whales behind the buttons slowly trade back to zero after 30 seconds of rest, and each of those whales can have at most 200,000 shares, bought or sold short. In a real market nobody can borrow endless shares either.
 
+## Margin calls and short squeezes
+
+When you go short, you sell borrowed shares and must buy them back later. If the price doubles, buying back costs double, so you can lose more than you started with. A broker does not wait for that. When your account is worth less than 30% of the position, it buys the shares back for you, whether you like it or not. This is a **margin call**.
+
+Example: with $10,000 you short 100 shares at 100. At a price of about 154, buying back costs $15,400 of the $20,000 you now have in cash. The $4,600 left is just under 30%, so the position is closed.
+
+The forced buying also pushes the price up a little. If many traders are short at once, each margin call can trigger the next one. That is a **short squeeze**. Here only you can get a margin call, so you can feel it but not start a chain.
+
 ## One tick
 
 The market moves in ticks, 10 per second at 1x speed. In each tick (`step()` in `simulation/engine.py`):
@@ -48,7 +56,8 @@ The market moves in ticks, 10 per second at 1x speed. In each tick (`step()` in 
 2. The true value moves a little.
 3. The engine works out what traders can see: recent moves, walls, broken walls.
 4. All traders act, in random order so nobody is always first.
-5. Every 50 ticks a candle closes.
+5. If your position lost too much, it is closed (margin call).
+6. Every 50 ticks a candle closes.
 
 Orders expire because of a real bug: in the first version they never did. About 28,000 old orders piled up on both sides, and the price was trapped.
 
@@ -60,6 +69,7 @@ Orders expire because of a real bug: in the first version they never did. About 
 
 - Place a 5,000 sell wall just above the price, then release good news. Does it hold?
 - Do it again with "Traders react to walls" off.
+- Go short with all your money, then let the whale buy 20,000 again and again. When does the margin call come?
 - Send a 20,000 market order. Watch the spike, and who pushes the price back.
 - Buy the same size as a split order. How much less does the price move?
 
