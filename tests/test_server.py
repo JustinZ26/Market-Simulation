@@ -475,3 +475,7 @@ def test_with_the_real_engine():
             receive(ws, lambda m: m["type"] == "frame" and m["player"]["position"] == 5)
             ws.send_json({"type": "whale", "kind": "market", "side": "sell", "size": 2000})
             receive(ws, lambda m: any(e["kind"] == "market" for e in m["events"]))
+            ws.send_json({"type": "order", "side": "buy", "orderType": "market", "quantity": 5})
+            ws.send_json({"type": "closePosition", "ref": 1})
+            assert receive(ws, lambda m: m.get("ref") == 1)["type"] == "done"
+            receive(ws, lambda m: m["type"] == "frame" and m["player"]["position"] == 0)

@@ -208,3 +208,42 @@ def test_trade_marker_is_in_the_candle_of_the_trade():
     engine.run(engine.config.CANDLE_SIZE * 2)       # paused exactly at the end of a candle
     engine.player_order("buy", "market", 5)
     assert engine.events_since(0)[-1]["tick"] == engine.trade_log()[-1].timestamp == engine.tick + 1
+
+
+def test_own_orders_are_nobody_to_trade_with(market):
+    book, player = market
+    player.place_order("buy", "market", 50)
+    book.cancel_all("a")
+    player.place_order("buy", "limit", 5, 95.0)
+    player.place_order("sell", "limit", 50, 105.0)
+    with pytest.raises(ValueError, match="nobody"):
+        player.close_position()
+    assert player.inventory == 50
+    assert len(player.state()["orders"]) == 2       # nothing was cancelled
+
+
+@pytest.mark.parametrize("side, far", [("buy", 900.0), ("sell", 1.0)])
+def test_only_prices_within_reach_count_for_a_market_order(side, far):
+    book = OrderBook(initial_price=100.0, candle_size=5, max_distance=0.10)
+    player = PlayerActor("player", book, 10_000.0)
+    other = book.limit_sell if side == "buy" else book.limit_buy
+    other("b", 1000, price=far)
+    with pytest.raises(ValueError, match="nobody"):
+        player.place_order(side, "market", 50)
+    other("b", 5, price=100.0)
+    player.place_order(side, "market", 50)          # the far price would make this look too expensive
+    assert abs(player.inventory) == 5
+
+
+def test_a_partial_close_says_why():
+    events = []
+    book = OrderBook(initial_price=100.0, candle_size=5, max_distance=0.10)
+    player = PlayerActor("player", book, 10_000.0, emit=lambda *e: events.append(e))
+    book.limit_sell("b", 50, price=100.0)
+    player.place_order("buy", "market", 50)
+    book.limit_buy("a", 3, price=99.0)
+    book.limit_buy("a", 100, price=80.0)
+    player.close_position()
+    assert player.inventory == 47
+    assert "wanted" not in events[0][-1]
+    assert events[-1][-1].startswith("You sold 3 at 99.00 (wanted 50")
