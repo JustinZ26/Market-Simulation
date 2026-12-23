@@ -9,9 +9,11 @@
 There are two ways to trade:
 
 - **Limit order:** "I buy, but only at 99.50 or cheaper." It waits in the order book.
-- **Market order:** "I buy now, at any price." It uses up the waiting orders, cheapest first.
+- **Market order:** "I buy now, at the best price I can get." It uses up the waiting orders, cheapest first.
 
 If only 100 shares wait at 100.00 and someone buys 500 at once, the other 400 trade at higher prices. That is how a big order moves the price.
+
+There is one safety rule: a market order never trades more than 10% away from the last price. What is left is dropped. Real exchanges have similar rules, because otherwise one silly order far away ("sell at 900") could be hit when the book is nearly empty, and the price would jump there for no good reason.
 
 At the same price, the oldest order goes first. The code is in `core/orderbook.py`.
 

@@ -27,9 +27,11 @@ Steps 2 to 7 were built together, and are reviewed at the end.
 | 7. Trading game | Buy/sell, balance, profit and loss | You can trade against the bots | Built, in review |
 | 8. Feedback and order book | Buttons that show what happened, order book list, your trades on the chart | Every click gets an answer and you can read the book | Built, in review |
 | 9. More life | Circles for big trades, price flash, optional sound | You notice big moments without searching for them | Built, in review |
+| 10. Trading fixes | Price protection for market orders, a Close position button that always works, clearer messages | An absurd order cannot make free money | Built, in review |
 
 ## Known limits
 
+- A losing short position is never closed by force. If the price rises far enough, your account can go below zero. A real broker would step in earlier (a margin call).
 - In a wild market, strong news breaks a 5,000 wall within seconds. The wall slows the price but does not hold it.
 - A whale's effect on the price does not last. Informed traders push the price back, and after 30 seconds of rest the button whales slowly trade back to zero. After very many clicks in one direction the price can fall by more than half or double first, and it usually takes about 8 minutes at 1x speed to get back within 3% of the true value.
 - The wild market moves much more per minute than real Bitcoin. This is on purpose, so there is something to watch. See the [realism report](realism/README.md).
@@ -62,6 +64,7 @@ Steps 2 to 7 were built together, and are reviewed at the end.
 - Whales act on their own and can also be triggered by buttons.
 - The button whales trade back to zero after a rest, about half of what is left every 2 to 3 minutes. Without this, many clicks on one side filled up the informed traders, and the price ran away for good.
 - Each button whale can have at most 200,000 shares, bought or sold short, open orders included. In a real market nobody can borrow endless shares either. Without the limit, 60 of the biggest sell orders pushed the price to 0.01 and it stayed wrong. With 100,000, 200,000 or 300,000 it recovered in every market we tested. 200,000 still allows a dramatic crash.
+- A market order trades at most 10% away from the last price, and the rest is dropped. Real exchanges have similar protection. Traders also ignore quotes further away than that when they judge the price. Without both, one sell order at 9x the price plus one big whale buy turned $10,000 into about $81,000.
 - Whale behaviours: split orders, icebergs, visible walls, and fake walls that get cancelled (spoofing).
 - Walls should also form without whales, when small orders gather at round prices.
 

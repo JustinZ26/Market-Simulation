@@ -42,8 +42,11 @@ engine.set_wall_reaction(enabled)  # bool, whether traders react to walls they s
 
 engine.player_order(side, order_type, quantity, price=None)  # order_type: "market" | "limit"
 engine.player_cancel(order_id)
+engine.player_close()              # cancels waiting orders on the closing side, then a market order for the whole position
 engine.player_state()              # dict, see "player" in section 2
 ```
+
+A market order trades at most `MAX_PRICE_DISTANCE` (10%) away from the last price, and the rest is dropped. `engine.book.mid_price` ignores quotes further away than that and then uses the last price. Limit orders far away are allowed.
 
 Commands raise `ValueError` with a short, user-friendly message when the input is not allowed.
 
@@ -98,10 +101,11 @@ Endpoint: `ws://127.0.0.1:8000/ws`. The page is served from `/`.
 - `bigTrades` are orders that traded at least `BIG_TRADE_SIZE` shares at once. One order often trades with many small ones, so the server adds those trades up, and `price` is their average. `big` marks the single trades that belong to one. Like `trades`, only new ones are sent, and a snapshot carries all that are kept.
 - Groups: `maker` (Market makers), `retail` (Retail), `trend` (Trend followers), `informed` (Informed traders), `whale` (Whales), `player` (You). `bought` and `sold` are shares over about the last 10 simulated seconds.
 - Event kinds: `wall`, `spoof`, `cancel`, `market`, `iceberg`, `split`, `news`, `breakout`, `player`.
+- An event's `tick` is the tick its trade belongs to. While paused that is the next tick, so it can be one higher than `status.tick`.
 - `price` is null when a split order starts, and `size` is null for news.
 - The whales group counts 4: two act on their own, and two serve the whale buttons (one buys, one sells), so you can buy through your own sell wall. Each button whale can have at most `WHALE_BUTTON_MAX_POSITION` shares, open orders included. Above that, `whale_action` refuses with a `ValueError`.
 
-`error`: `{"type": "error", "message": "You can only sell what you can afford to short."}`
+`error`: `{"type": "error", "message": "You have no position to close."}`
 
 `done`: `{"type": "done", "ref": 12}`. The command with that `ref` was carried out.
 
@@ -117,6 +121,7 @@ Endpoint: `ws://127.0.0.1:8000/ws`. The page is served from `/`.
 {"type": "news", "direction": "good"}
 {"type": "order", "side": "buy", "orderType": "limit", "quantity": 10, "price": 99.5}
 {"type": "cancel", "id": 77}
+{"type": "closePosition"}
 ```
 
 Any command may also carry a `ref`, a whole number chosen by the page. The server then answers with a `done` or an `error` that has the same `ref`. The buttons use this to show whether a click really worked. Without a `ref` only errors are answered.
