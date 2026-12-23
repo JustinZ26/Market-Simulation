@@ -217,9 +217,22 @@ class SimulationEngine:
         if size > self.config.WHALE_MAX_SIZE:
             raise ValueError(f"The biggest whale order is {self.config.WHALE_MAX_SIZE:,} shares.")
         price = self._check_price(price) if kind in PRICED_KINDS else None
+        if price is not None:
+            self._check_wrong_side(side, price)
         whale = self._button_whales[side]
         self._check_whale_limit(whale, side, size)
         whale.start(kind, side, size, price)
+
+    def _check_wrong_side(self, side: str, price: float):
+        """
+        A sell wall far below the price would be a gift for whoever trades with it. Compare
+        with the last trade, because one tiny order far away can fake the best bid or ask.
+        """
+        last, room = self.book.last_price, self.config.WHALE_WRONG_SIDE_ROOM
+        if side == "sell" and price < last * (1 - room):
+            raise ValueError(f"The price is {last:.2f} and a sell order waits above it. Choose a higher price.")
+        if side == "buy" and price > last * (1 + room):
+            raise ValueError(f"The price is {last:.2f} and a buy order waits below it. Choose a lower price.")
 
     def _check_whale_limit(self, whale: WhaleTrader, side: str, size: int):
         """Nobody can borrow endless shares or money, so the button whales cannot either."""

@@ -118,6 +118,7 @@ WHALE_SPLIT_GAP     = 10        # average ticks between two pieces
 WHALE_ICEBERG_PARTS = 20        # an iceberg shows 1 / this of its size
 WHALE_ICEBERG_LIFE  = 3000      # ticks before an iceberg gives up
 WHALE_BUTTON_MAX_POSITION = 200_000 # most shares each button whale can hold or owe, running orders included
+WHALE_WRONG_SIDE_ROOM = 0.005   # a whale button order may be this far on the wrong side of the last price, so it fits in the spread
 WHALE_REST_TICKS    = 300       # a button whale waits this long after its last action, then trades back to zero
 WHALE_TRADE_BACK_RATE = 0.0005  # share of its position it trades back per tick (half is gone after about 1400 ticks)
 WHALE_TRADE_BACK_MIN = 2        # but at least this many shares per tick, so it really gets to zero

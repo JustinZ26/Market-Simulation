@@ -204,13 +204,6 @@ class WhaleTrader(BaseActor):
         if side == "sell" and self.best_bid is not None and price <= self.best_bid:
             raise ValueError(f"A sell order at {price:.2f} would trade immediately. "
                              f"Choose a price above {self.best_bid:.2f}.")
-        # With an empty order book nothing above stops a wall on the wrong side of the price.
-        # Then a wall at 1.00 would be a gift for whoever trades with it.
-        now = self.mid_price
-        if side == "buy" and self.best_ask is None and price >= now:
-            raise ValueError(f"The price is {now:.2f} and a buy order waits below it. Choose a lower price.")
-        if side == "sell" and self.best_bid is None and price <= now:
-            raise ValueError(f"The price is {now:.2f} and a sell order waits above it. Choose a higher price.")
 
         life = {"wall": self.wall_life, "spoof": self.spoof_life, "iceberg": self.iceberg_life}[kind]
         life = int(life * self.rng.uniform(0.6, 1.4))

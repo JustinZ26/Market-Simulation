@@ -286,3 +286,24 @@ def test_price_range_holds_under_the_wildest_clicking():
         assert all(low <= t.price <= high for t in e.book.trades_since(last_id))
         assert e.book.best_ask is None or e.book.best_ask >= e.book.lowest_price
         assert e.book.best_bid is None or e.book.best_bid <= e.book.highest_price
+
+
+@pytest.mark.parametrize("decoy", [0.01, 0.92])
+@pytest.mark.parametrize("side", ["buy", "sell"])
+def test_a_decoy_order_does_not_allow_a_wrong_side_wall(engine, side, decoy):
+    """Empty one side, leave one tiny order far from the price, then try a wall just next to it."""
+    book = engine.book
+    empty = "ASK" if side == "buy" else "BID"
+    for actor in engine.actors:
+        for order in book.orders_of(actor.actor_id):
+            if order.side.name == empty:
+                book.cancel(order.id)
+    last = book.last_price
+    if side == "sell":
+        engine.player_order("buy", "limit", 1, round(last * decoy, 2))
+        wall = round(last * 0.93, 2)
+    else:
+        engine.player_order("sell", "limit", 1, round(last * (2 - decoy), 2))
+        wall = round(last * 1.07, 2)
+    with pytest.raises(ValueError, match="The price is"):
+        engine.whale_action("wall", side, 20_000, wall)
