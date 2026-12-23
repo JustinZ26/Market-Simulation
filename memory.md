@@ -6,11 +6,17 @@ Notes for the next session: what is open, what we know, and what was decided. Wr
 
 - [PR 1](https://github.com/JustinZ26/trading_sim/pull/1) (plan steps 2 to 9 and the whale fix) is merged into `main`.
 - The whale limit (branch `whale-limit`): each button whale can have at most 200,000 shares (`WHALE_BUTTON_MAX_POSITION`), open orders included. This fixed the price that stayed wrong after extreme whale selling. If you read this on `main`, it is merged.
-- The trading fixes (branch `trading-fixes`) are built and tested, waiting for the user's review. If you read this on `main`, they are merged.
+- The trading fixes (branch `trading-fixes`) are in [PR 3](https://github.com/JustinZ26/trading_sim/pull/3), waiting for the user's review. If you read this on `main`, they are merged.
 - **Next step:** not chosen yet. The margin call below is a suggestion.
 - Independent reviews of both pull requests said "ready to merge". The open points are below. None of them is critical.
 
 ## To fix
+
+### Free money from an impossibly good price (known, left open on purpose)
+
+The user chose "small fixes only" for now. How it works: see the first point under "Known limits" in `docs/PLAN.md`. It existed before the trading fixes. Reproduced on 4 markets: a whale sell wall at 1.00 gave $88,000 to $160,000, a buy wall at 9x the price about $85,000. Cause: `_start_waiting_order` in `actors/whale_trader.py` compares only with the best opposite quote, so an empty side allows any price. Related tricks with limit orders ended between $6,300 and $17,600.
+
+Suggested fix, not approved: no trade of any kind more than 10% from the price at the start of the tick, and refuse walls on the wrong side of the price. A band that moves with every trade is not enough, because you can climb it step by step while paused.
 
 ### 1. Margin call (suggested next step, not approved)
 

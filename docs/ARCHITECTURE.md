@@ -46,7 +46,7 @@ engine.player_close()              # cancels waiting orders on the closing side,
 engine.player_state()              # dict, see "player" in section 2
 ```
 
-A market order trades at most `MAX_PRICE_DISTANCE` (10%) away from the last price, and the rest is dropped. `engine.book.mid_price` ignores quotes further away than that and then uses the last price. Limit orders far away are allowed.
+A market buy pays at most `MAX_PRICE_DISTANCE` (10%) above the last price and a market sell accepts at most that much below it. The rest is dropped. A better price is always accepted, however far away. `engine.book.mid_price` ignores quotes further away than that and then uses the last price. Limit orders far away are allowed.
 
 Commands raise `ValueError` with a short, user-friendly message when the input is not allowed.
 

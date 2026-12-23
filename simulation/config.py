@@ -14,7 +14,7 @@ MARKET_MODE     = "wild"    # "calm" or "wild", picks a group from MODE_SETTINGS
 INITIAL_PRICE   = 100.0     # starting price of the asset
 CANDLE_SIZE     = 50        # how many ticks form one candle (5 seconds at 1x)
 TICKS_PER_SECOND = 10       # ticks per real second at 1x speed
-MAX_PRICE_DISTANCE = 0.10   # a market order trades at most this far from the last price, the rest is dropped.
+MAX_PRICE_DISTANCE = 0.10   # a market order trades at most this much worse than the last price, the rest is dropped.
                             # Quotes further away do not count for the middle price either
 
 # --- Simulation ---
