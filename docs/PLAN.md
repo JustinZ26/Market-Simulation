@@ -31,7 +31,7 @@ Steps 2 to 7 were built together, and are reviewed at the end.
 ## Known limits
 
 - In a wild market, strong news breaks a 5,000 wall within seconds. The wall slows the price but does not hold it.
-- A whale's effect on the price fades quickly, because informed traders push it back.
+- A whale's effect on the price does not last. Informed traders push the price back, and after 30 seconds of rest the button whales slowly trade back to zero. After very many clicks in one direction this takes several minutes.
 - The wild market moves much more per minute than real Bitcoin. This is on purpose, so there is something to watch. See the [realism report](realism/README.md).
 - Everyone who opens the page shares one market. Hosting it online would need one market per visitor.
 
@@ -60,6 +60,7 @@ Steps 2 to 7 were built together, and are reviewed at the end.
 - Calm and wild markets are two groups of settings that you can switch between.
 - Traders reacting to walls can be turned on and off, so both cases can be compared.
 - Whales act on their own and can also be triggered by buttons.
+- The button whales trade back to zero after a rest, about half of what is left every 2 to 3 minutes. Without this, many clicks on one side filled up the informed traders, and the price ran away for good.
 - Whale behaviours: split orders, icebergs, visible walls, and fake walls that get cancelled (spoofing).
 - Walls should also form without whales, when small orders gather at round prices.
 

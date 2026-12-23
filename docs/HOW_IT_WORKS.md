@@ -36,6 +36,8 @@ A visible huge order warns everyone, and the price runs away from it. So whales 
 
 There is a hidden **true value** that wanders randomly and sometimes jumps, which is news. Informed traders see it with a small personal error, and buy when the price is too low or sell when it is too high. Everyone else reacts to what they see on the screen.
 
+Think of the informed traders as a rubber band between the price and the true value. A whale can stretch the band, and then it pulls the price back. But when they push back they take the other side of the whale's trades, so they fill up with shares. If they are full, the band snaps and the price runs away. Two things prevent that: they can hold a lot, and the whales behind the buttons slowly trade back to zero after 30 seconds of rest.
+
 ## One tick
 
 The market moves in ticks, 10 per second at 1x speed. In each tick (`step()` in `simulation/engine.py`):
@@ -62,5 +64,6 @@ Orders expire because of a real bug: in the first version they never did. About 
 Or change `simulation/config.py` and restart:
 
 - `NUM_INFORMED_TRADERS = 0`: nobody knows the true value.
+- `WHALE_TRADE_BACK_RATE = 0`: the button whales never trade back. Sell 20,000 eight times and the price stays too low.
 - `NUM_WHALES = 0`: only crowd walls are left, until you press the whale buttons.
 - `RETAIL_ROUND_CHANCE = 0`: no more crowd walls.
